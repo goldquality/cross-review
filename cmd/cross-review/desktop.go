@@ -22,7 +22,7 @@ import (
 const appTitle = "cross-review"
 
 // Размер окна у трея.
-const popoverWidth, popoverHeight = 360, 580
+const popoverWidth, popoverHeight = 360, 600
 
 // windowColour — фон окон до того, как страница нарисуется: тёмный, без белой вспышки.
 var windowColour = application.NewRGB(0x1e, 0x1f, 0x23)
@@ -125,7 +125,6 @@ func newDesktop(dir string, store *client.Store, singleInstance bool) *desktop {
 		pop.BackgroundType = application.BackgroundTypeTranslucent
 		pop.BackgroundColour = application.NewRGBA(0, 0, 0, 0)
 		pop.Mac.Backdrop = application.MacBackdropTranslucent
-		pop.Windows.BackdropType = application.Acrylic
 	}
 	d.popover = d.app.Window.NewWithOptions(pop)
 	d.popover.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
@@ -308,12 +307,22 @@ func (d *desktop) showWindow() {
 		// У трея на Linux нет координат иконки: окно встаёт в правый верхний угол.
 		if s := d.app.Screen.GetPrimary(); s != nil {
 			w, _ := d.popover.Size()
-			d.popover.SetPosition(s.WorkArea.X+s.WorkArea.Width-w-toastMargin, s.WorkArea.Y+toastMargin)
+			showAt(d.popover, s.WorkArea.X+s.WorkArea.Width-w-toastMargin, s.WorkArea.Y+toastMargin)
+		} else {
+			d.popover.Show()
 		}
-		d.popover.Show().Focus()
+		d.popover.Focus()
 		return
 	}
 	d.tray.ShowWindow()
+}
+
+// showAt показывает окно в точке (x, y). GNOME ставит новое окно куда решит сам и не смотрит на
+// координаты, заданные до показа: место задаём ещё раз, когда окно уже на экране.
+func showAt(w *application.WebviewWindow, x, y int) {
+	w.SetPosition(x, y)
+	w.Show()
+	w.SetPosition(x, y)
 }
 
 func (d *desktop) quit() {

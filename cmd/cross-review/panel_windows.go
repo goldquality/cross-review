@@ -5,6 +5,10 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/w32"
 )
 
+// glass — окно у трея матовое. На Windows нет: в прозрачном окне без рамки сквозь страницу
+// проступает системная кнопка закрытия.
+const glass = false
+
 // panelOptions — панель тостов на Windows: поверх всех, без кнопки на панели задач, клик по ней не
 // делает её активной (WS_EX_NOACTIVATE), так что фокус остаётся в окне, где человек печатает.
 func panelOptions(o *application.WebviewWindowOptions) {

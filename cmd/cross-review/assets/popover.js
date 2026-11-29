@@ -56,9 +56,11 @@ function render(v) {
   $("team-box").hidden = !team.length;
   text("team-note", "онлайн " + v.TeamOnline + " · по баллам");
   fill($("team"), team.map((m) => {
-    const li = el("li", "member" + (m.Kind === "offline" ? " away" : ""));
-    li.append(dot(m.Kind), el("span", m.Me ? "name me" : "name", m.Name + (m.Me ? " (ты)" : "")),
-      el("span", "small muted grow", m.State), el("span", "num", m.Balance));
+    const li = el("li", "teammate" + (m.Kind === "offline" ? " away" : ""));
+    const name = m.Name + (m.Me ? " (ты)" : "");
+    const nameEl = el("span", m.Me ? "name me" : "name", name);
+    nameEl.title = name;
+    li.append(dot(m.Kind), nameEl, el("span", "small muted", m.State), el("span", "num", m.Balance));
     return li;
   }));
 

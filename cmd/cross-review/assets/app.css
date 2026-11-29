@@ -1,4 +1,4 @@
-/* Тёмная тема. Окно у трея на macOS и Windows матовое (класс glass): система размывает то, что
+/* Тёмная тема. Окно у трея на macOS матовое (класс glass): система размывает то, что
    под окном, страница кладёт поверх полупрозрачный фон. Цвета состояний те же, что у иконки трея:
    онлайн — зелёный, ревью — синий, пауза — жёлтый, нет связи — серый. */
 :root {
@@ -58,7 +58,10 @@ header { flex: none; display: flex; align-items: center; justify-content: space-
 .pill { flex: none; padding: 3px 10px; border-radius: 999px; background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.12); }
 .pill b { font-size: 15px; font-variant-numeric: tabular-nums; }
 .pill span { font-size: 12px; }
-main { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 0 12px 12px; }
+main { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 0 12px 12px;
+  scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; }
+main::-webkit-scrollbar { width: 8px; }
+main::-webkit-scrollbar-thumb { background: rgba(255,255,255,.18); border-radius: 4px; }
 .group { background: var(--group); border-radius: 10px; box-shadow: inset 0 0 0 .5px var(--edge); }
 .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 0 4px; margin-bottom: 6px; font-size: 12px; font-weight: 600; color: rgba(235,235,245,.85); }
 .head .muted { font-weight: 400; }
@@ -91,10 +94,12 @@ button.tag.danger { border-color: rgba(255,120,110,.4); background: rgba(255,120
 .chip { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: rgba(255,255,255,.08); color: rgba(235,235,245,.7); }
 .chip.open { background: rgba(106,165,255,.18); color: #a9c8ff; }
 .member { display: flex; align-items: center; gap: 8px; }
-.member .name { min-width: 92px; overflow-wrap: anywhere; }
-.member .me { font-weight: 600; }
-.member .num { font-weight: 600; }
-.member.away .name, .member.away .num { color: var(--muted); }
+/* команда: колонки ровные во всех строках, длинное имя обрезается многоточием */
+.teammate { display: grid; grid-template-columns: 7px minmax(0, 1fr) 72px 24px; align-items: center; column-gap: 8px; }
+.teammate .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.teammate .me { font-weight: 600; }
+.teammate .num { font-weight: 600; text-align: right; }
+.teammate.away .name, .teammate.away .num { color: var(--muted); }
 
 footer { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-top: .5px solid rgba(255,255,255,.1); background: rgba(0,0,0,.16); }
 .check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: rgba(235,235,245,.85); }

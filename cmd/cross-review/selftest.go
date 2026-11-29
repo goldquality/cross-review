@@ -109,9 +109,8 @@ func selftestRequests() []client.RequestInfo {
 func showSelftestWindow(d *desktop) {
 	x, y := d.toasts.corner()
 	w, _ := d.popover.Size()
-	d.popover.SetPosition(max(0, x-w-toastMargin), y)
 	traceAdd("окно у трея")
-	d.popover.Show()
+	showAt(d.popover, max(0, x-w-toastMargin), y)
 }
 
 // trace — лента событий selftest-ui: показ и сокрытие панели, её мерки и смены активного окна.

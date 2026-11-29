@@ -7,6 +7,10 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
+// glass — окно у трея матовое. На Linux нет: размывать то, что под окном, умеют не все оконные
+// менеджеры, а прозрачное без размытия не читается.
+const glass = false
+
 func panelOptions(*application.WebviewWindowOptions) {}
 
 func panelWarmUp(*application.WebviewWindow, bool) {}

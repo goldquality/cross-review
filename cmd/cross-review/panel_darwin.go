@@ -2,6 +2,9 @@ package main
 
 import "github.com/wailsapp/wails/v3/pkg/application"
 
+// glass — окно у трея матовое: система размывает то, что под ним.
+const glass = true
+
 // panelOptions — панель тостов на macOS: NSPanel, который не делает приложение активным, на всех
 // рабочих столах и поверх полноэкранных окон, без участия в Cmd-`.
 func panelOptions(o *application.WebviewWindowOptions) {

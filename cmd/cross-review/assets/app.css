@@ -1,0 +1,123 @@
+/* Тёмная тема. Окно у трея на macOS матовое (класс glass): система размывает то, что
+   под окном, страница кладёт поверх полупрозрачный фон. Цвета состояний те же, что у иконки трея:
+   онлайн — зелёный, ревью — синий, пауза — жёлтый, нет связи — серый. */
+:root {
+  color-scheme: dark;
+  --bg: #1e1f23; --fg: #f2f2f5; --muted: rgba(235,235,245,.62); --faint: rgba(235,235,245,.5);
+  --line: rgba(255,255,255,.08); --group: rgba(255,255,255,.06); --edge: rgba(255,255,255,.09);
+  --chip: rgba(255,255,255,.1); --accent: #2563eb; --link: #8cb8ff; --err: #ff8a80;
+  --online: #46d17f; --reviewing: #6aa5ff; --paused: #f5c542; --offline: #8e8e96;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "Ubuntu", "Cantarell", sans-serif;
+}
+* { box-sizing: border-box; }
+/* Атрибут hidden сильнее любых display у классов: иначе .notice { display: flex } показывает пустые плашки. */
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); }
+html.glass { background: rgba(24,24,28,.5); }
+html.glass body { background: transparent; }
+body { -webkit-user-select: none; user-select: none; cursor: default; }
+button, input { font: inherit; color: inherit; }
+button { border: 0; border-radius: 7px; padding: 5px 10px; background: var(--chip); cursor: pointer; white-space: nowrap; }
+button:hover { filter: brightness(1.15); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--reviewing); outline-offset: 1px; }
+button.primary { background: var(--accent); color: #fff; font-weight: 500; }
+button.link { background: none; padding: 2px 6px; color: var(--link); font-size: 12px; }
+button.link.quiet { color: rgba(235,235,245,.75); }
+input[type=url] { flex: 1; min-width: 0; border: 0; border-radius: 8px; padding: 7px 10px; background: rgba(0,0,0,.28);
+  box-shadow: inset 0 0 0 .5px rgba(255,255,255,.14); -webkit-user-select: text; user-select: text; }
+input[type=url]::placeholder { color: rgba(235,235,245,.45); }
+input[type=checkbox] { margin: 0; accent-color: var(--accent); }
+
+.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.buttons { display: flex; gap: 6px; flex: none; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.tiny { font-size: 11px; }
+.mono { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.strong { font-weight: 600; }
+.num { font-variant-numeric: tabular-nums; }
+.grow { flex: 1; min-width: 0; }
+.err { color: var(--err); }
+.stack { display: flex; flex-direction: column; min-width: 0; }
+.stack.end { align-items: flex-end; flex: none; gap: 2px; }
+
+.dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--offline); }
+.dot.small-dot { width: 7px; height: 7px; }
+.dot.online { background: var(--online); } .dot.reviewing { background: var(--reviewing); }
+.dot.paused { background: var(--paused); } .dot.offline { background: var(--offline); }
+header .dot.online { box-shadow: 0 0 0 3px rgba(70,209,127,.2); }
+header .dot.reviewing { box-shadow: 0 0 0 3px rgba(106,165,255,.2); }
+header .dot.paused { box-shadow: 0 0 0 3px rgba(245,197,66,.2); }
+
+/* окно у трея */
+body.popover { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px 10px; }
+.who { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.pill { flex: none; padding: 3px 10px; border-radius: 999px; background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.12); }
+.pill b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.pill span { font-size: 12px; }
+main { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 0 12px 12px;
+  scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; }
+main::-webkit-scrollbar { width: 8px; }
+main::-webkit-scrollbar-thumb { background: rgba(255,255,255,.18); border-radius: 4px; }
+.group { background: var(--group); border-radius: 10px; box-shadow: inset 0 0 0 .5px var(--edge); }
+.head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 0 4px; margin-bottom: 6px; font-size: 12px; font-weight: 600; color: rgba(235,235,245,.85); }
+.head .muted { font-weight: 400; }
+.head button.link { padding: 0; }
+
+.notice { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border-radius: 10px; background: rgba(106,165,255,.14); box-shadow: inset 0 0 0 .5px rgba(106,165,255,.3); }
+.notice.err { background: rgba(255,120,110,.13); box-shadow: inset 0 0 0 .5px rgba(255,120,110,.3); color: #ffc1ba; }
+.notice > span { min-width: 0; overflow-wrap: anywhere; }
+
+.state { padding: 11px 12px; display: flex; flex-direction: column; gap: 9px; }
+.state .line { font-size: 13px; }
+.word { font-weight: 700; }
+.word.online { color: var(--online); } .word.reviewing { color: var(--reviewing); }
+.word.paused { color: var(--paused); } .word.offline { color: var(--offline); }
+.chips { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.chips .tiny { margin-right: 4px; }
+button.tag { border: 1px solid rgba(255,255,255,.14); border-radius: 5px; padding: 1px 9px; background: rgba(255,255,255,.03); color: #e4e4ea; font-size: 12px; }
+button.tag.paused { border-color: rgba(245,197,66,.4); background: rgba(245,197,66,.12); color: #f7d36b; }
+button.tag.danger { border-color: rgba(255,120,110,.4); background: rgba(255,120,110,.12); color: #ff9a90; }
+.state p { margin: 0; overflow-wrap: anywhere; }
+
+#request .row { gap: 6px; }
+#request-result:empty { display: none; }
+#request-result { margin: 6px 4px 0; overflow-wrap: anywhere; }
+
+.list { list-style: none; margin: 0; padding: 0; }
+.list > li { padding: 8px 12px; }
+.list > li + li { border-top: .5px solid var(--line); }
+.request { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.chip { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: rgba(255,255,255,.08); color: rgba(235,235,245,.7); }
+.chip.open { background: rgba(106,165,255,.18); color: #a9c8ff; }
+.member { display: flex; align-items: center; gap: 8px; }
+/* команда: колонки ровные во всех строках, длинное имя обрезается многоточием */
+.teammate { display: grid; grid-template-columns: 7px minmax(0, 1fr) 72px 24px; align-items: center; column-gap: 8px; }
+.teammate .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.teammate .me { font-weight: 600; }
+.teammate .num { font-weight: 600; text-align: right; }
+.teammate.away .name, .teammate.away .num { color: var(--muted); }
+
+footer { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-top: .5px solid rgba(255,255,255,.1); background: rgba(0,0,0,.16); }
+.check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: rgba(235,235,245,.85); }
+.links { display: flex; gap: 2px; }
+
+/* панель тостов: одно окно, тосты — строки в нём */
+body.panel { overflow: hidden; }
+.card { position: relative; padding: 12px 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.card + .card { border-top: .5px solid rgba(255,255,255,.1); }
+.card.clickable { cursor: pointer; }
+.card .top { display: flex; gap: 10px; }
+.icon { flex: none; width: 32px; height: 32px; border-radius: 8px; background: var(--accent) url(/glyph.svg) center / 18px no-repeat; }
+.text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.card .head { padding: 0; margin: 0; font-size: 11px; font-weight: 400; color: rgba(235,235,245,.6); }
+.title { font-weight: 600; overflow-wrap: anywhere; }
+.body { overflow-wrap: anywhere; white-space: pre-line; }
+.actions { display: grid; gap: 6px; }
+.actions button { padding: 6px 8px; overflow: hidden; text-overflow: ellipsis; }
+.bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,.08); }
+.bar > div { height: 100%; background: var(--reviewing); transform-origin: left; animation: countdown linear forwards; }
+@keyframes countdown { from { transform: scaleX(1); } to { transform: scaleX(0); } }

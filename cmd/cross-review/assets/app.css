@@ -10,6 +10,8 @@
           --chip: rgba(255,255,255,.08); --accent: #3b82f6; --err: #f87171; --banner: rgba(59,130,246,.14); }
 }
 * { box-sizing: border-box; }
+/* Атрибут hidden сильнее любых display у классов: иначе .banner { display: flex } показывает пустые плашки. */
+[hidden] { display: none !important; }
 html, body { margin: 0; background: var(--bg); color: var(--fg); }
 body { -webkit-user-select: none; user-select: none; cursor: default; }
 button, input { font: inherit; color: inherit; }

@@ -40,6 +40,18 @@ func TestAssetsCSPAndNoRemote(t *testing.T) {
 	}
 }
 
+// Окно прячет блоки атрибутом hidden. Правило display у класса перебивает его — без этой строки в
+// окне висели пустые плашки «Скачать» и «Открыть файл».
+func TestAssetsHiddenWins(t *testing.T) {
+	css, err := fs.ReadFile(assets, "assets/app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(css), "[hidden] { display: none !important; }") {
+		t.Error("app.css: нет [hidden] { display: none !important; }")
+	}
+}
+
 func walk(t *testing.T, fn func(name, body string)) {
 	t.Helper()
 	err := fs.WalkDir(assets, "assets", func(p string, d fs.DirEntry, err error) error {

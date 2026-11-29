@@ -126,6 +126,7 @@ func TestOfferText(t *testing.T) {
 func TestToasterActions(t *testing.T) {
 	// Без окна: проверяем только очередь ответов и закрытие по клику.
 	tt := &toaster{calls: map[string]int{}}
+	tt.ready.Do(func() {}) // прогрева нет: прогревать нечего, а на Windows он трогает окно
 	ts := &toast{id: 1, spec: toastSpec{Buttons: []string{"a", "b"}}, answers: make(chan int, 8)}
 	tt.list = []*toast{ts}
 	tt.action(1, 5) // нет такой кнопки

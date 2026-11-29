@@ -20,18 +20,16 @@ type UI struct{ d *desktop }
 
 // View — состояние для окна у трея.
 func (u *UI) View() View {
-	return buildView(u.d.agent.State(), u.d.store.Get().Projects, autostartInstalled())
+	u.d.toasts.count("View")
+	return buildView(u.d.currentState(), u.d.store.Get().Projects, autostartInstalled())
 }
 
 // Requests — «Мои запросы» с брокера.
 func (u *UI) Requests() ([]RequestView, error) {
-	c := u.d.store.Get()
-	if c.Key == "" {
-		return nil, errors.New("клиент ещё не подключён к брокеру")
-	}
+	u.d.toasts.count("Requests")
 	ctx, cancel := context.WithTimeout(u.d.ctx, 30*time.Second)
 	defer cancel()
-	list, err := client.NewAPI(c.Broker, c.Key).MyRequests(ctx)
+	list, err := u.d.myRequests(ctx)
 	if err != nil {
 		return nil, errors.New(client.Clean(err.Error()))
 	}

@@ -59,7 +59,7 @@ type toaster struct {
 	height  int // высота стопки, которую измерила страница
 	visible bool
 	ready   sync.Once            // прогрев панели — один раз
-	calls   map[string]int       // какие методы звала страница панели: для selftest-ui
+	calls   map[string]int       // какие методы звали страницы панели и окна: для selftest-ui
 	trace   func(string, ...any) // лента событий для selftest-ui; nil — не вести
 }
 

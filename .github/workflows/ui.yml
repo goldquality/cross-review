@@ -1,6 +1,7 @@
 # Окна клиента на трёх ОС: `cross-review selftest-ui` показывает уведомление и вопрос о задании и
 # проверяет, что панель тостов встала в правый верхний угол, не забрала фокус у окна, где человек
-# печатает, и что страница говорит с Go. Код 1 — проблема; скриншот — в артефактах задачи.
+# печатает, и что страница говорит с Go; потом открывает окно у трея и проверяет его. Код 1 —
+# проблема; скриншоты — в артефактах задачи: shot.png с тостами, window.png с окном у трея.
 name: ui
 on:
   push:
@@ -58,7 +59,8 @@ jobs:
       - run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libgtk-4-1 libwebkitgtk-6.0-4 xvfb imagemagick dbus-x11 at-spi2-core mutter xterm
-      # xterm запускается после клиента — это окно, где человек печатает; тосты — через 6 с.
+      # xterm запускается после клиента — это окно, где человек печатает; тосты — через 6 с, окно у
+      # трея — через 14 с.
       - name: selftest-ui
         run: |
           chmod +x dist/linux-${{ matrix.arch }}
@@ -66,9 +68,11 @@ jobs:
           dbus-run-session -- xvfb-run -a -s "-screen 0 1440x900x24" sh -c '
             mutter --x11 --replace --sm-disable > mutter.log 2>&1 &
             sleep 3
-            ./dist/linux-${{ matrix.arch }} selftest-ui -delay 6s -exit 18s > report.txt 2>&1 & P=$!
-            sleep 2; xterm -geometry 100x30+100+200 & sleep 10
+            ./dist/linux-${{ matrix.arch }} selftest-ui -delay 6s -window 14s -exit 20s > report.txt 2>&1 & P=$!
+            sleep 2; xterm -geometry 100x30+100+200 & sleep 9
             import -window root shot.png || true
+            sleep 6
+            import -window root window.png || true
             wait $P' || code=$?
           cat report.txt
           sed -n "/^REPORT/,\$p" report.txt | sed "s/^REPORT //" | (echo '```json'; cat; echo '```') >> "$GITHUB_STEP_SUMMARY"
@@ -80,6 +84,7 @@ jobs:
           path: |
             report.txt
             shot.png
+            window.png
 
   windows:
     needs: build
@@ -89,21 +94,27 @@ jobs:
         with:
           name: bin
           path: dist
-      # Блокнот запускается после клиента — это окно, где человек печатает; тосты — через 6 с.
+      # Блокнот запускается после клиента — это окно, где человек печатает; тосты — через 6 с, окно
+      # у трея — через 14 с.
       - name: selftest-ui
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath dist\windows-amd64-console.exe -ArgumentList 'selftest-ui','-delay','6s','-exit','18s' `
+          $p = Start-Process -FilePath dist\windows-amd64-console.exe -ArgumentList 'selftest-ui','-delay','6s','-window','14s','-exit','20s' `
             -RedirectStandardOutput report.txt -RedirectStandardError err.txt -PassThru -NoNewWindow
           $null = $p.Handle
           Start-Sleep 2
           Start-Process notepad
-          Start-Sleep 10
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-          $bmp.Save("shot.png")
+          function Shot($name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save($name)
+          }
+          Start-Sleep 9
+          Shot "shot.png"
+          Start-Sleep 6
+          Shot "window.png"
           $p.WaitForExit()
           Get-Content report.txt
           Get-Content err.txt | Select-Object -Last 30
@@ -118,6 +129,7 @@ jobs:
             report.txt
             err.txt
             shot.png
+            window.png
 
   macos:
     runs-on: macos-latest
@@ -131,8 +143,9 @@ jobs:
       - run: CGO_ENABLED=1 go build -tags production -trimpath -ldflags="-s -w" -o cross-review ./cmd/cross-review
       - name: selftest-ui
         run: |
-          ./cross-review selftest-ui -delay 3s -exit 12s > report.txt 2>&1 & P=$!
+          ./cross-review selftest-ui -delay 3s -window 12s -exit 16s > report.txt 2>&1 & P=$!
           sleep 8; screencapture -x shot.png || true
+          sleep 6; screencapture -x window.png || true
           code=0; wait $P || code=$?
           cat report.txt
           sed -n "/^REPORT/,\$p" report.txt | sed "s/^REPORT //" | (echo '```json'; cat; echo '```') >> "$GITHUB_STEP_SUMMARY"
@@ -144,3 +157,4 @@ jobs:
           path: |
             report.txt
             shot.png
+            window.png

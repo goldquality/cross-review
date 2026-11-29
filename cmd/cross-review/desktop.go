@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
+	"errors"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -19,6 +20,9 @@ import (
 )
 
 const appTitle = "cross-review"
+
+// Размер окна у трея.
+const popoverWidth, popoverHeight = 360, 580
 
 // windowColour — фон окон до того, как страница нарисуется: тёмный, без белой вспышки.
 var windowColour = application.NewRGB(0x1e, 0x1f, 0x23)
@@ -40,6 +44,11 @@ type desktop struct {
 	toasts  *toaster
 	ctx     context.Context
 	cancel  context.CancelFunc
+
+	// fakeState и fakeRequests — состояние и «Мои запросы» для окна вместо агента и брокера:
+	// selftest-ui показывает окно без брокера. nil — настоящие.
+	fakeState    func() client.State
+	fakeRequests func() []client.RequestInfo
 
 	// refresh зовут агент, таймер и окно из разных горутин: icon и shownErr меняются под замком.
 	mu       sync.Mutex
@@ -96,8 +105,8 @@ func newDesktop(dir string, store *client.Store, singleInstance bool) *desktop {
 	pop := application.WebviewWindowOptions{
 		Name:             "main",
 		Title:            appTitle,
-		Width:            360,
-		Height:           580,
+		Width:            popoverWidth,
+		Height:           popoverHeight,
 		Frameless:        true,
 		AlwaysOnTop:      true,
 		Hidden:           true,
@@ -143,6 +152,26 @@ func newDesktop(dir string, store *client.Store, singleInstance bool) *desktop {
 func instanceID(dir string) string {
 	h := sha256.Sum256([]byte(dir))
 	return "com.github.goldquality.cross-review." + hex.EncodeToString(h[:8])
+}
+
+// currentState — состояние для окна.
+func (d *desktop) currentState() client.State {
+	if d.fakeState != nil {
+		return d.fakeState()
+	}
+	return d.agent.State()
+}
+
+// myRequests — «Мои запросы» с брокера.
+func (d *desktop) myRequests(ctx context.Context) ([]client.RequestInfo, error) {
+	if d.fakeRequests != nil {
+		return d.fakeRequests(), nil
+	}
+	c := d.store.Get()
+	if c.Key == "" {
+		return nil, errors.New("клиент ещё не подключён к брокеру")
+	}
+	return client.NewAPI(c.Broker, c.Key).MyRequests(ctx)
 }
 
 // started — приложение запущено: агент, обновление окна раз в 30 секунд, шаблон настроек.

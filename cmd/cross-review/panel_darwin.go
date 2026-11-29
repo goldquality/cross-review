@@ -9,6 +9,7 @@ func panelOptions(o *application.WebviewWindowOptions) {
 		WindowClass:      application.MacWindowClassPanel,
 		PanelPreferences: application.MacPanelPreferences{NonActivating: true},
 		WindowLevel:      application.MacWindowLevelFloating,
+		Appearance:       application.NSAppearanceNameDarkAqua,
 		CollectionBehavior: application.MacWindowCollectionBehaviorCanJoinAllSpaces |
 			application.MacWindowCollectionBehaviorFullScreenAuxiliary |
 			application.MacWindowCollectionBehaviorStationary |

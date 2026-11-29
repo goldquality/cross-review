@@ -16,10 +16,10 @@ import (
 type trayState int
 
 const (
-	stateOnline    trayState = iota // на связи, ждёт заданий
-	stateOffline                    // нет связи или не настроен: бледная
-	statePaused                     // пауза: янтарная, в круге знак паузы
-	stateReviewing                  // идёт ревью: зелёная, в круге треугольник «пуск»
+	stateOnline    trayState = iota // на связи, ждёт заданий: зелёная
+	stateOffline                    // нет связи или не настроен: бледно-серая
+	statePaused                     // пауза: жёлтая, в круге знак паузы
+	stateReviewing                  // идёт ревью: синяя, в круге треугольник «пуск»
 )
 
 // iconState выбирает иконку. Ревью важнее паузы: поставленная во время ревью пауза его не
@@ -37,9 +37,10 @@ func iconState(st client.State) trayState {
 }
 
 var (
-	inkBlue  = color.NRGBA{0x1f, 0x6f, 0xeb, 255}
-	inkAmber = color.NRGBA{0xe8, 0x8a, 0x0c, 255}
-	inkGreen = color.NRGBA{0x1f, 0xa6, 0x4a, 255}
+	inkGreen  = color.NRGBA{0x1f, 0xa6, 0x4a, 255}
+	inkBlue   = color.NRGBA{0x1f, 0x6f, 0xeb, 255}
+	inkYellow = color.NRGBA{0xe0, 0xa8, 0x00, 255}
+	inkGray   = color.NRGBA{0x8e, 0x8e, 0x96, 255}
 )
 
 // iconTemplate — иконка-шаблон на macOS: чёрная с прозрачностью, система перекрашивает её под тему
@@ -52,14 +53,16 @@ func iconTemplate(trayState) bool {
 
 // trayIcon — иконка для трея: PNG, на Windows — PNG внутри ICO.
 func trayIcon(s trayState) []byte {
-	ink := inkBlue
+	ink := inkGreen
 	switch {
 	case iconTemplate(s):
 		ink = color.NRGBA{0, 0, 0, 255}
 	case s == statePaused:
-		ink = inkAmber
+		ink = inkYellow
 	case s == stateReviewing:
-		ink = inkGreen
+		ink = inkBlue
+	case s == stateOffline:
+		ink = inkGray
 	}
 	if s == stateOffline {
 		ink.A = 110

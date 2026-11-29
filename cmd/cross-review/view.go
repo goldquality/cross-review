@@ -2,7 +2,7 @@ package main
 
 import (
 	"fmt"
-	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,16 +18,18 @@ import (
 type View struct {
 	Version     string
 	Name        string
-	Status      string // строка под именем
-	Kind        string // online, offline, paused, reviewing — цвет точки у имени
+	Kind        string // online, offline, paused, reviewing — цвет точки у имени, как у иконки трея
+	StateKind   string // то же для строки состояния: без связи она серая, даже если ревью идёт
+	StateWord   string // строка состояния: слово цветом состояния…
+	StateRest   string // …и пояснение
 	Balance     int
 	Configured  bool
 	Online      bool
-	PausedUntil string // «02.01 15:04», пусто — паузы нет
+	PausedUntil string // «15:04» или «02.01 15:04», пусто — паузы нет
 	Update      string // вышедшая версия, пусто — обновляться не нужно
 	Current     *CurrentView
-	Team        []MemberView // кто онлайн; пусто, пока нет связи
-	Top         []MemberView
+	Team        []MemberView // кто онлайн, по баллам, за ними — из топа те, кого нет в сети; пусто без связи
+	TeamOnline  int
 	Projects    []ProjectView
 	Settings    string // файл настроек
 	SettingsErr string
@@ -46,7 +48,8 @@ type CurrentView struct {
 // MemberView — участник в списках «Онлайн» и «Топ по баллам».
 type MemberView struct {
 	Name    string
-	State   string
+	State   string // свободен, ревьюит, пауза, не в сети
+	Kind    string // online, reviewing, paused, offline — цвет точки
 	Balance int
 	Me      bool
 }
@@ -68,7 +71,10 @@ type RequestView struct {
 
 var stateKind = map[trayState]string{stateOnline: "online", stateOffline: "offline", statePaused: "paused", stateReviewing: "reviewing"}
 
-var teammateState = map[string]string{"free": "свободен", "busy": "ревьюит", "paused": "пауза"}
+var (
+	teammateState = map[string]string{"free": "свободен", "busy": "ревьюит", "paused": "пауза"}
+	teammateKind  = map[string]string{"free": "online", "busy": "reviewing", "paused": "paused"}
+)
 
 // buildView собирает модель окна из состояния агента и настроек.
 func buildView(st client.State, projects []client.Project, autostart bool) View {
@@ -76,7 +82,6 @@ func buildView(st client.State, projects []client.Project, autostart bool) View 
 		Version:    version,
 		Name:       st.Name,
 		Kind:       stateKind[iconState(st)],
-		Status:     statusLine(st),
 		Balance:    st.Balance,
 		Configured: st.Configured,
 		Online:     st.Online,
@@ -92,14 +97,15 @@ func buildView(st client.State, projects []client.Project, autostart bool) View 
 		v.Name = "cross-review"
 	}
 	if !st.PausedUntil.IsZero() {
-		v.PausedUntil = st.PausedUntil.Format("02.01 15:04")
+		v.PausedUntil = clock(st.PausedUntil, time.Now())
 	}
 	if cur := st.Current; cur != nil {
 		v.Current = &CurrentView{Short: cur.Short, Requester: client.Clean(cur.Requester), Started: cur.Started.UnixMilli()}
 	}
 	// Команду показываем, только пока есть связь: без неё список устарел бы молча.
+	v.StateKind, v.StateWord, v.StateRest = stateLine(st)
 	if st.Online && len(st.Team.Top) > 0 {
-		v.Team, v.Top = teamViews(st.Team, st.Name)
+		v.Team, v.TeamOnline = teamView(st.Team, st.Name)
 	}
 	ignored := map[string]bool{}
 	for _, r := range st.Ignored {
@@ -133,14 +139,52 @@ func statusLine(st client.State) string {
 }
 
 // teamViews — списки «Онлайн» и «Топ по баллам»; себя участник видит с пометкой.
-func teamViews(team client.Team, me string) (online, top []MemberView) {
-	for _, m := range team.Online {
-		online = append(online, MemberView{Name: client.Clean(m.Name), State: teammateState[m.State], Me: strings.EqualFold(m.Name, me)})
+// stateLine — строка состояния в окне: слово цветом состояния и пояснение. Порядок тот же, что у
+// statusLine.
+func stateLine(st client.State) (kind, word, rest string) {
+	switch {
+	case st.SettingsErr != "" && !st.Configured:
+		return "offline", "ошибка в настройках", client.Clean(st.SettingsErr)
+	case !st.Configured && st.LastError != "":
+		return "offline", "не подключён", client.Clean(st.LastError)
+	case !st.Configured:
+		return "offline", "подключаюсь", "к брокеру…"
+	case st.LastError != "":
+		return "offline", "нет связи", client.Clean(st.LastError)
+	case st.Current != nil:
+		return "reviewing", "ревьюю " + st.Current.Short, ""
+	case !st.PausedUntil.IsZero():
+		return "paused", "пауза до " + clock(st.PausedUntil, time.Now()), ""
+	case st.Online:
+		return "online", "онлайн", "— жду заданий"
+	}
+	return "offline", "подключаюсь…", ""
+}
+
+// clock — время паузы: сегодня — только часы, иначе с датой.
+func clock(t, now time.Time) string {
+	if y, m, d := t.Date(); y == now.Year() && m == now.Month() && d == now.Day() {
+		return t.Format("15:04")
+	}
+	return t.Format("02.01 15:04")
+}
+
+// teamView — одна команда вместо «онлайн» и «топа»: кто онлайн — по баллам, за ними — из топа-5
+// те, кого нет в сети.
+func teamView(team client.Team, me string) (list []MemberView, online int) {
+	on := slices.Clone(team.Online)
+	slices.SortStableFunc(on, func(a, b client.Teammate) int { return b.Balance - a.Balance })
+	seen := map[string]bool{}
+	for _, m := range on {
+		seen[strings.ToLower(m.Name)] = true
+		list = append(list, MemberView{Name: client.Clean(m.Name), State: teammateState[m.State], Kind: teammateKind[m.State], Balance: m.Balance, Me: strings.EqualFold(m.Name, me)})
 	}
 	for _, m := range team.Top {
-		top = append(top, MemberView{Name: client.Clean(m.Name), Balance: m.Balance, Me: strings.EqualFold(m.Name, me)})
+		if !seen[strings.ToLower(m.Name)] {
+			list = append(list, MemberView{Name: client.Clean(m.Name), State: "не в сети", Kind: "offline", Balance: m.Balance, Me: strings.EqualFold(m.Name, me)})
+		}
 	}
-	return online, top
+	return list, len(on)
 }
 
 // requestViews — «Мои запросы» по ответу брокера.
@@ -172,24 +216,16 @@ func requestViews(list []client.RequestInfo) []RequestView {
 
 // offerLines — тексты вопроса о задании.
 type offerLines struct {
-	title string
 	who   string // кто и что просит
-	run   string // какая команда запустится и где: папка с новой строки, чтобы путь не рвался
 	until string // до какого времени ждём ответа
 }
 
 // offerText — тексты вопроса о задании. Имя просящего пришло от брокера, поэтому проходит
-// client.Clean; команда и папка — из настроек участника.
+// client.Clean.
 func offerText(o client.JobOffer) offerLines {
-	dir := o.Workdir
-	if home, err := os.UserHomeDir(); err == nil && home != "" && strings.HasPrefix(dir, home) {
-		dir = "~" + strings.TrimPrefix(dir, home)
-	}
 	return offerLines{
-		title: "Запрос на ревью",
 		who:   fmt.Sprintf("%s просит отревьюить %s", client.Clean(o.Requester), o.MR.Short()),
-		run:   fmt.Sprintf("Принять — запущу %s\nв %s", shorten(o.Command, 80), dir),
-		until: "Не ответишь до " + o.Until.Format("15:04") + " — задание уйдёт другому",
+		until: "до " + o.Until.Format("15:04"),
 	}
 }
 

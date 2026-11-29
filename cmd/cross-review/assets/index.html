@@ -12,59 +12,65 @@
 <body class="popover">
 <header>
   <div class="who"><span id="dot" class="dot"></span><span id="name"></span></div>
-  <div id="balance" class="pill" title="Баланс баллов"></div>
+  <div class="pill" title="Баланс баллов"><b id="balance"></b> <span id="balance-word" class="muted"></span></div>
 </header>
-<p id="status" class="muted"></p>
 
-<div id="update" class="banner" hidden>
-  <span id="update-text"></span>
-  <button id="update-open" class="primary">Скачать</button>
-</div>
-<div id="settings-err" class="banner err" hidden>
-  <span id="settings-err-text"></span>
-  <button id="settings-err-open">Открыть файл</button>
-</div>
-
-<section id="current-box" hidden>
-  <div class="label">Ревьюю сейчас</div>
-  <div class="row"><span id="current"></span>
-    <span class="buttons"><button id="log" title="Лог текущего ревью">Лог</button><button id="stop">Остановить</button></span></div>
-</section>
-
-<section>
-  <div class="label">Попросить ревью · 1 балл</div>
-  <form id="request" class="row">
-    <input id="link" type="url" placeholder="Ссылка на MR" autocomplete="off" spellcheck="false">
-    <button type="submit" class="primary">Попросить</button>
-  </form>
-  <p id="request-result" class="small"></p>
-</section>
-
-<section>
-  <div class="row"><div class="label">Мои запросы</div><button id="requests-reload" class="link small">обновить</button></div>
-  <ul id="requests" class="list"></ul>
-</section>
-
-<section id="team-box" hidden class="cols">
-  <div><div class="label" id="team-label">Онлайн</div><ul id="team" class="list"></ul></div>
-  <div><div class="label">Топ по баллам</div><ol id="top" class="list"></ol></div>
-</section>
-
-<section>
-  <div class="label" id="pause-label">Пауза</div>
-  <div class="seg" id="pause"></div>
-  <p class="muted small">На паузе задания не приходят; просить ревью можно.</p>
-</section>
-
-<section>
-  <div class="label">Проекты</div>
-  <ul id="projects" class="list small"></ul>
-  <div class="row actions">
-    <button id="settings">Файл настроек</button>
-    <button id="last-log" hidden>Лог последнего ревью</button>
+<main>
+  <div id="update" class="notice" hidden>
+    <span id="update-text"></span>
+    <button id="update-open" class="primary">Скачать</button>
   </div>
-  <label class="check"><input id="autostart" type="checkbox"> Запускать при входе в систему</label>
-  <div class="row actions"><span id="version" class="muted small"></span><button id="quit" class="link">Выход</button></div>
-</section>
+  <div id="settings-err" class="notice err" hidden>
+    <span id="settings-err-text"></span>
+    <button id="settings-err-open">Открыть файл</button>
+  </div>
+
+  <div class="group state">
+    <div class="mono line"><span id="state-word"></span> <span id="state-rest" class="muted"></span></div>
+    <div id="pause" class="chips" hidden></div>
+    <div id="paused" class="row" hidden>
+      <span class="small muted">задания не приходят, просить ревью можно</span>
+      <button id="unpause" class="tag paused">снять</button>
+    </div>
+    <div id="current" class="row" hidden>
+      <span id="current-text" class="small muted"></span>
+      <span class="buttons"><button id="log" class="tag" title="Лог текущего ревью">лог</button><button id="stop" class="tag danger">стоп</button></span>
+    </div>
+    <p id="action-err" class="small err" hidden></p>
+  </div>
+
+  <form id="request">
+    <div class="head"><label for="link">Попросить ревью</label><span class="muted">1 балл</span></div>
+    <div class="row">
+      <input id="link" type="url" placeholder="Ссылка на MR" autocomplete="off" spellcheck="false">
+      <button type="submit" class="primary">Попросить</button>
+    </div>
+    <p id="request-result" class="small"></p>
+  </form>
+
+  <section>
+    <div class="head"><span>Мои запросы</span><button id="requests-reload" class="link">обновить</button></div>
+    <ul id="requests" class="group list"></ul>
+  </section>
+
+  <section id="team-box" hidden>
+    <div class="head"><span>Команда</span><span id="team-note" class="muted"></span></div>
+    <ul id="team" class="group list"></ul>
+  </section>
+
+  <section>
+    <div class="head"><span>Проекты</span><span id="version" class="muted"></span></div>
+    <ul id="projects" class="group list"></ul>
+  </section>
+</main>
+
+<footer>
+  <label class="check"><input id="autostart" type="checkbox"> Автозапуск</label>
+  <div class="links">
+    <button id="settings" class="link">Настройки</button>
+    <button id="last-log" class="link" hidden>Лог ревью</button>
+    <button id="quit" class="link quiet">Выход</button>
+  </div>
+</footer>
 </body>
 </html>

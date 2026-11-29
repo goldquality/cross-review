@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"sync"
 	"time"
 
@@ -9,11 +10,13 @@ import (
 
 // toastSpec — что показать в тосте. Текст от брокера к этому моменту уже прошёл client.Clean.
 type toastSpec struct {
-	Title, Body, Footer string
-	Buttons             []string
-	Primary             int           // номер главной кнопки, -1 — нет
-	Life                time.Duration // без кнопок — сколько висеть; с кнопками — полоска отсчёта
-	Sound               bool
+	Title   string // жирная строка; пусто — только Body
+	Body    string
+	Meta    string // справа в шапке тоста: до какого времени ждём ответа
+	Buttons []string
+	Primary int           // номер главной кнопки, -1 — нет
+	Life    time.Duration // без кнопок — сколько висеть; с кнопками — полоска отсчёта
+	Sound   bool
 }
 
 // ToastView — тост для страницы панели.
@@ -21,7 +24,7 @@ type ToastView struct {
 	ID      int64
 	Title   string
 	Body    string
-	Footer  string
+	Meta    string
 	Buttons []string
 	Primary int
 	Total   int64 // мс, длина полоски отсчёта; 0 — без полоски
@@ -69,16 +72,17 @@ func (t *toaster) note(format string, args ...any) {
 func newToaster(app *application.App) *toaster {
 	t := &toaster{app: app, calls: map[string]int{}}
 	opts := application.WebviewWindowOptions{
-		Name:            "toasts",
-		Title:           appTitle,
-		Width:           toastWidth,
-		Height:          100,
-		Frameless:       true,
-		AlwaysOnTop:     true,
-		Hidden:          true,
-		DisableResize:   true,
-		InitialPosition: application.WindowXY,
-		URL:             "/panel.html",
+		Name:             "toasts",
+		Title:            appTitle,
+		Width:            toastWidth,
+		Height:           100,
+		Frameless:        true,
+		AlwaysOnTop:      true,
+		Hidden:           true,
+		DisableResize:    true,
+		InitialPosition:  application.WindowXY,
+		URL:              "/panel.html",
+		BackgroundColour: windowColour,
 	}
 	opts.X, opts.Y = t.corner()
 	panelOptions(&opts)
@@ -113,7 +117,7 @@ func (t *toaster) show(s toastSpec) (int64, <-chan int) {
 	ts := &toast{id: t.next, spec: s, start: time.Now(), answers: make(chan int, 8)}
 	t.list = append(t.list, ts)
 	t.mu.Unlock()
-	t.note("тост %d: %s", ts.id, s.Title)
+	t.note("тост %d: %s", ts.id, cmp.Or(s.Title, s.Body))
 	if len(s.Buttons) == 0 && s.Life > 0 {
 		t.autoClose(ts.id, s.Life)
 	}
@@ -182,7 +186,7 @@ func (t *toaster) views() []ToastView {
 	defer t.mu.Unlock()
 	out := make([]ToastView, 0, len(t.list))
 	for _, ts := range t.list {
-		v := ToastView{ID: ts.id, Title: ts.spec.Title, Body: ts.spec.Body, Footer: ts.spec.Footer, Buttons: ts.spec.Buttons, Primary: ts.spec.Primary}
+		v := ToastView{ID: ts.id, Title: ts.spec.Title, Body: ts.spec.Body, Meta: ts.spec.Meta, Buttons: ts.spec.Buttons, Primary: ts.spec.Primary}
 		if len(ts.spec.Buttons) > 0 && ts.spec.Life > 0 {
 			v.Total = ts.spec.Life.Milliseconds()
 			v.Left = max(0, (ts.spec.Life - time.Since(ts.start)).Milliseconds())

@@ -8,27 +8,30 @@ function card(t) {
   const c = el("div", "card");
   c.onmouseenter = () => call("ToastHover", t.ID, true);
   c.onmouseleave = () => call("ToastHover", t.ID, false);
-  const row = el("div", "row top");
+  const row = el("div", "top");
   row.append(el("div", "icon"));
   const body = el("div", "text");
-  body.append(el("div", "title", t.Title));
+  const head = el("div", "head");
+  head.append(el("span", "", "cross-review"), el("span", "", t.Meta || ""));
+  body.append(head);
+  if (t.Title) body.append(el("div", "title", t.Title));
   if (t.Body) body.append(el("div", "body", t.Body));
-  if (t.Footer) body.append(el("div", "footer muted small", t.Footer));
+  row.append(body);
+  c.append(row);
   const buttons = (t.Buttons || []).map((label, i) => {
     const b = el("button", i === t.Primary ? "primary" : "", label);
     b.onclick = (e) => { e.stopPropagation(); call("ToastAction", t.ID, i); };
     return b;
   });
   if (buttons.length) {
-    const box = el("div", "buttons");
+    const box = el("div", "actions");
+    box.style.gridTemplateColumns = `repeat(${buttons.length}, minmax(0, 1fr))`;
     box.append(...buttons);
-    body.append(box);
+    c.append(box);
   } else {
     c.classList.add("clickable");
     c.onclick = () => call("ToastAction", t.ID, -1);
   }
-  row.append(body);
-  c.append(row);
   if (t.Total > 0) {
     // Полоска отсчёта: отрицательная задержка — сколько уже прошло, так она не начинается заново,
     // когда стопку перерисовывают.

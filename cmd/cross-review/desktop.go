@@ -20,6 +20,9 @@ import (
 
 const appTitle = "cross-review"
 
+// windowColour — фон окон до того, как страница нарисуется: тёмный, без белой вспышки.
+var windowColour = application.NewRGB(0x1e, 0x1f, 0x23)
+
 // Страницы окна у трея и панели тостов: встроены в бинарь, чужих адресов не грузят (CSP в каждой).
 //
 //go:embed assets
@@ -90,20 +93,32 @@ func newDesktop(dir string, store *client.Store, singleInstance bool) *desktop {
 	}
 	d.app = application.New(opts)
 
-	d.popover = d.app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name:            "main",
-		Title:           appTitle,
-		Width:           380,
-		Height:          600,
-		Frameless:       true,
-		AlwaysOnTop:     true,
-		Hidden:          true,
-		DisableResize:   true,
-		HideOnEscape:    true,
-		HideOnFocusLost: true,
-		URL:             "/index.html",
-		Windows:         application.WindowsWindow{HiddenOnTaskbar: true},
-	})
+	pop := application.WebviewWindowOptions{
+		Name:             "main",
+		Title:            appTitle,
+		Width:            360,
+		Height:           580,
+		Frameless:        true,
+		AlwaysOnTop:      true,
+		Hidden:           true,
+		DisableResize:    true,
+		HideOnEscape:     true,
+		HideOnFocusLost:  true,
+		URL:              "/index.html",
+		BackgroundColour: windowColour,
+		Mac:              application.MacWindow{Appearance: application.NSAppearanceNameDarkAqua},
+		Windows:          application.WindowsWindow{HiddenOnTaskbar: true, Theme: application.Dark},
+	}
+	if glass {
+		// Матовое стекло: система размывает то, что под окном, страница кладёт поверх
+		// полупрозрачный тёмный фон (класс glass по адресу).
+		pop.URL = "/index.html?glass"
+		pop.BackgroundType = application.BackgroundTypeTranslucent
+		pop.BackgroundColour = application.NewRGBA(0, 0, 0, 0)
+		pop.Mac.Backdrop = application.MacBackdropTranslucent
+		pop.Windows.BackdropType = application.Acrylic
+	}
+	d.popover = d.app.Window.NewWithOptions(pop)
 	d.popover.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		d.popover.Hide()
 		e.Cancel()
@@ -154,7 +169,11 @@ func (d *desktop) started() {
 }
 
 // Notify — уведомление тостом. Весь текст проходит client.Clean: в нём бывают строки брокера.
+// Заголовок «cross-review» страница пишет в шапке тоста сама.
 func (d *desktop) Notify(title, text string) {
+	if title == appTitle {
+		title = ""
+	}
 	d.toasts.show(toastSpec{Title: client.Clean(title), Body: client.Clean(text), Primary: -1, Life: notifyLife})
 }
 
@@ -187,14 +206,14 @@ func (d *desktop) setIcon(s trayState) {
 	}
 }
 
-// ask — пришло задание: тост с кнопками «Открыть MR», «Отклонить», «Принять» и полоской
-// обратного отсчёта. «Открыть MR» открывает ссылку, тост остаётся. Истёк ctx — тост закрывается,
+// ask — пришло задание: тост с кнопками «Открыть MR», «Отклонить», «Принять», сроком ответа в
+// шапке и полоской обратного отсчёта. «Открыть MR» открывает ссылку, тост остаётся. Истёк ctx — тост закрывается,
 // ответ «нет».
 func (d *desktop) ask(ctx context.Context, o client.JobOffer) bool {
 	const open, decline, accept = 0, 1, 2
 	l := offerText(o)
 	id, answers := d.toasts.show(toastSpec{
-		Title: l.who, Body: l.run, Footer: l.until,
+		Title: l.who, Meta: l.until,
 		Buttons: []string{"Открыть MR", "Отклонить", "Принять"}, Primary: accept,
 		Life: time.Until(o.Until), Sound: true,
 	})

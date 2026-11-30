@@ -439,6 +439,58 @@ func (a *Agent) RequestReview(ctx context.Context, link string) (mrurl.MR, Reque
 	return mr, r, err
 }
 
+// CloseRequest закрывает мой запрос по номеру из «Моих запросов»: ожидание ревьюера отменяется,
+// начатые ревью дорабатывают, MR можно попросить заново.
+func (a *Agent) CloseRequest(ctx context.Context, id int64) (Closed, error) {
+	if a.Store.Get().Key == "" {
+		return Closed{}, errors.New("клиент не подключён к брокеру")
+	}
+	c, err := a.api().CloseRequest(ctx, id)
+	// Брокер старше закрытия запросов не знает этого адреса.
+	var be *BrokerError
+	if errors.As(err, &be) && be.Status == http.StatusNotFound {
+		return Closed{}, errors.New("брокер ещё не умеет закрывать запросы: его нужно обновить")
+	}
+	return c, err
+}
+
+// CloseRequestFor закрывает мой открытый запрос по ссылке на MR — для командной строки.
+func (a *Agent) CloseRequestFor(ctx context.Context, link string) (Closed, error) {
+	mr, err := mrurl.NormalizeMR(link)
+	if err != nil {
+		return Closed{}, err
+	}
+	if a.Store.Get().Key == "" {
+		return Closed{}, errors.New("клиент не подключён к брокеру")
+	}
+	list, err := a.api().MyRequests(ctx)
+	if err != nil {
+		return Closed{}, err
+	}
+	for _, r := range list {
+		if r.Status == "open" && r.MRURL == mr.String() {
+			return a.CloseRequest(ctx, r.ID)
+		}
+	}
+	return Closed{}, fmt.Errorf("твоего открытого запроса по %s нет", mr.Short())
+}
+
+// DescribeClose — итог закрытия запроса для человека.
+func DescribeClose(c Closed) string {
+	short := c.MRURL
+	if mr, err := mrurl.ParseMR(c.MRURL); err == nil {
+		short = mr.Short()
+	}
+	text := "Запрос по " + short + " закрыт — можно попросить ревью заново"
+	switch {
+	case c.Running == 1:
+		text += ". Начатое ревью доработает до конца"
+	case c.Running > 1:
+		text += fmt.Sprintf(". Начатые ревью (%d) доработают до конца", c.Running)
+	}
+	return text
+}
+
 // KeepAfterGive — сколько баллов остаётся у участника после передачи. Повторяет правило брокера,
 // чтобы окно подсказало, сколько можно передать; решает брокер.
 const KeepAfterGive = 2

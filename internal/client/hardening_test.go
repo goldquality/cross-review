@@ -213,3 +213,53 @@ func TestGiveOnOldBroker(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Закрыть запрос из терминала: по ссылке клиент находит мой открытый запрос и закрывает его по
+// номеру. Брокер старше закрытия не знает адреса: человеку — что брокер надо обновить.
+func TestCloseRequestFor(t *testing.T) {
+	var closed atomic.Value
+	oldBroker := atomic.Bool{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == "GET" && r.URL.Path == "/v1/requests":
+			fmt.Fprint(w, `[{"id":8,"mr_url":"https://gitlab.example.com/a/b/-/merge_requests/2","status":"open","jobs":[]},
+				{"id":7,"mr_url":"https://gitlab.example.com/a/b/-/merge_requests/1","status":"open","jobs":[]},
+				{"id":5,"mr_url":"https://gitlab.example.com/a/b/-/merge_requests/1","status":"done","jobs":[]}]`)
+		case r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/close") && !oldBroker.Load():
+			closed.Store(r.URL.Path)
+			fmt.Fprint(w, `{"mr_url":"https://gitlab.example.com/a/b/-/merge_requests/1","running":1}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	path := filepath.Join(dir, SettingsFile)
+	writeFile(t, path, "broker: "+srv.URL+"\ncommand: x <LINK>\nworkdir: "+dir+"\nprojects:\n  - repo: https://gitlab.example.com/a/b\n")
+	s, err := OpenStore(dir, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &Agent{Store: s}
+	if _, err := a.CloseRequestFor(context.Background(), "https://gitlab.example.com/a/b/-/merge_requests/1"); err == nil || !strings.Contains(err.Error(), "не подключён") {
+		t.Fatal("без ключа:", err)
+	}
+	s.updateState(func(st *state) { st.Broker, st.Key = srv.URL, "crk_x" })
+	if _, err := a.CloseRequestFor(context.Background(), "https://gitlab.example.com/a/b/-/merge_requests/3"); err == nil || !strings.Contains(err.Error(), "открытого запроса по b!3 нет") {
+		t.Fatal(err)
+	}
+	c, err := a.CloseRequestFor(context.Background(), "https://gitlab.example.com/a/b/-/merge_requests/1/diffs")
+	if err != nil || closed.Load() != "/v1/requests/7/close" {
+		t.Fatal(c, err, closed.Load())
+	}
+	if got := DescribeClose(c); got != "Запрос по b!1 закрыт — можно попросить ревью заново. Начатое ревью доработает до конца" {
+		t.Fatal(got)
+	}
+	if got := DescribeClose(Closed{MRURL: "https://gitlab.example.com/a/b/-/merge_requests/1"}); got != "Запрос по b!1 закрыт — можно попросить ревью заново" {
+		t.Fatal(got)
+	}
+	oldBroker.Store(true)
+	if _, err := a.CloseRequest(context.Background(), 7); err == nil || !strings.Contains(err.Error(), "его нужно обновить") {
+		t.Fatal(err)
+	}
+}

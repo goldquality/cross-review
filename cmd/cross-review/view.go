@@ -65,6 +65,7 @@ type ProjectView struct {
 
 // RequestView — мой запрос на ревью.
 type RequestView struct {
+	ID     int64 // для кнопки «закрыть»
 	When   string
 	Short  string
 	Status string
@@ -225,6 +226,7 @@ func requestViews(list []client.RequestInfo) []RequestView {
 			jobs = append(jobs, who+": "+jobStatus(j.Status))
 		}
 		out = append(out, RequestView{
+			ID:     r.ID,
 			When:   time.Unix(r.CreatedAt, 0).Format("02.01 15:04"),
 			Short:  short,
 			Status: requestStatus(r.Status),

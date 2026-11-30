@@ -95,6 +95,9 @@ button.tag.danger { border-color: rgba(255,120,110,.4); background: rgba(255,120
 .list { list-style: none; margin: 0; padding: 0; }
 .list > li { padding: 8px 12px; }
 .list > li + li { border-top: .5px solid var(--line); }
+.list > li.confirm { margin: 0; border-radius: 0; flex-direction: column; align-items: stretch; }
+.list > li.confirm .buttons { align-self: flex-end; }
+.list > li.confirm:last-child { border-radius: 0 0 10px 10px; }
 .request { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .chip { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: rgba(255,255,255,.08); color: rgba(235,235,245,.7); }
 .chip.open { background: rgba(106,165,255,.18); color: #a9c8ff; }

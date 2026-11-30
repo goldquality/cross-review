@@ -48,6 +48,21 @@
     <p id="request-result" class="small"></p>
   </form>
 
+  <form id="give">
+    <div class="head"><label for="give-to">Передать баллы</label><span id="give-note" class="muted"></span></div>
+    <div class="row">
+      <input id="give-to" class="field" type="text" list="give-names" placeholder="Кому" autocomplete="off" spellcheck="false">
+      <input id="give-amount" class="field amount num" type="number" min="1" step="1" value="1" aria-label="Сколько баллов">
+      <button id="give-submit" type="submit">Передать</button>
+    </div>
+    <datalist id="give-names"></datalist>
+    <div id="give-confirm" class="row confirm" hidden>
+      <span id="give-question" class="small"></span>
+      <span class="buttons"><button id="give-yes" type="button" class="primary">Передать</button><button id="give-no" type="button">Отмена</button></span>
+    </div>
+    <p id="give-result" class="small"></p>
+  </form>
+
   <section>
     <div class="head"><span>Мои запросы</span><button id="requests-reload" class="link">обновить</button></div>
     <ul id="requests" class="group list"></ul>

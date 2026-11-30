@@ -24,9 +24,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--reviewing);
 button.primary { background: var(--accent); color: #fff; font-weight: 500; }
 button.link { background: none; padding: 2px 6px; color: var(--link); font-size: 12px; }
 button.link.quiet { color: rgba(235,235,245,.75); }
-input[type=url] { flex: 1; min-width: 0; border: 0; border-radius: 8px; padding: 7px 10px; background: rgba(0,0,0,.28);
+input[type=url], input.field { flex: 1; min-width: 0; border: 0; border-radius: 8px; padding: 7px 10px; background: rgba(0,0,0,.28);
   box-shadow: inset 0 0 0 .5px rgba(255,255,255,.14); -webkit-user-select: text; user-select: text; }
-input[type=url]::placeholder { color: rgba(235,235,245,.45); }
+input[type=url]::placeholder, input.field::placeholder { color: rgba(235,235,245,.45); }
+input.amount { flex: none; width: 52px; text-align: right; -moz-appearance: textfield; appearance: textfield; }
+input.amount::-webkit-inner-spin-button, input.amount::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+input:disabled, button:disabled { opacity: .45; cursor: default; filter: none; }
 input[type=checkbox] { margin: 0; accent-color: var(--accent); }
 
 .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -83,9 +86,11 @@ button.tag.paused { border-color: rgba(245,197,66,.4); background: rgba(245,197,
 button.tag.danger { border-color: rgba(255,120,110,.4); background: rgba(255,120,110,.12); color: #ff9a90; }
 .state p { margin: 0; overflow-wrap: anywhere; }
 
-#request .row { gap: 6px; }
-#request-result:empty { display: none; }
-#request-result { margin: 6px 4px 0; overflow-wrap: anywhere; }
+#request .row, #give .row { gap: 6px; }
+#request-result:empty, #give-result:empty { display: none; }
+#request-result, #give-result { margin: 6px 4px 0; overflow-wrap: anywhere; }
+/* подтверждение передачи: её не отменить */
+.confirm { margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: rgba(37,99,235,.14); box-shadow: inset 0 0 0 .5px rgba(106,165,255,.3); }
 
 .list { list-style: none; margin: 0; padding: 0; }
 .list > li { padding: 8px 12px; }

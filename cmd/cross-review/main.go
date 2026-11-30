@@ -31,6 +31,7 @@ const usage = `cross-review — кросс-ревью MR силами коман
   cross-review projects                проекты из настроек
   cross-review request <ссылка на MR>  попросить ревью (−1 балл)
   cross-review requests                мои запросы
+  cross-review give <имя> <баллы>      передать баллы участнику; себе остаётся не меньше 2
   cross-review pause <1|3|6|12|24|off> пауза в часах
   cross-review status
   cross-review run <ссылка на MR>      прогнать свою команду ревью локально, без брокера
@@ -79,6 +80,8 @@ func run(args []string) error {
 		return request(ctx, store, rest)
 	case "requests":
 		return requests(ctx, store)
+	case "give":
+		return give(ctx, store, rest)
 	case "pause":
 		return pause(store, rest)
 	case "status":
@@ -217,6 +220,23 @@ func request(ctx context.Context, store *client.Store, args []string) error {
 		return err
 	}
 	fmt.Println(client.DescribeRequest(mr, r))
+	return nil
+}
+
+func give(ctx context.Context, store *client.Store, args []string) error {
+	if len(args) != 2 {
+		return errors.New(`cross-review give <имя> <баллы>; имя с пробелом — в кавычках: "Аня К." 2`)
+	}
+	n, err := strconv.Atoi(args[1])
+	if err != nil {
+		return errors.New("баллы — целое число")
+	}
+	a := &client.Agent{Store: store, Notify: printNotifier{}, Version: version}
+	g, err := a.Give(ctx, args[0], n)
+	if err != nil {
+		return errors.New(client.Clean(err.Error())) // текст отказа — от брокера
+	}
+	fmt.Println(client.Clean(client.DescribeGive(g, n)))
 	return nil
 }
 

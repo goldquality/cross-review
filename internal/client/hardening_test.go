@@ -183,3 +183,33 @@ func TestBeatLimitsNotificationsAndReportsIgnored(t *testing.T) {
 		t.Fatal(st.Ignored)
 	}
 }
+
+// Брокер старше передачи баллов не знает /v1/transfers: человеку — что брокер надо обновить, а не
+// «брокер ответил 404».
+func TestGiveOnOldBroker(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	dir := t.TempDir()
+	path := filepath.Join(dir, SettingsFile)
+	writeFile(t, path, "broker: "+srv.URL+"\ncommand: x <LINK>\nworkdir: "+dir+"\nprojects:\n  - repo: https://gitlab.example.com/a/b\n")
+	s, err := OpenStore(dir, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &Agent{Store: s}
+	if _, err := a.Give(context.Background(), "Петя", 1); err == nil || !strings.Contains(err.Error(), "не подключён") {
+		t.Fatal("без ключа:", err)
+	}
+	s.updateState(func(st *state) { st.Broker, st.Key = srv.URL, "crk_x" })
+	for _, c := range []struct {
+		to string
+		n  int
+	}{{" ", 1}, {"Петя", 0}} {
+		if _, err := a.Give(context.Background(), c.to, c.n); err == nil || strings.Contains(err.Error(), "обновить") {
+			t.Fatalf("%q %d: клиент отказывает сам, до брокера: %v", c.to, c.n, err)
+		}
+	}
+	if _, err := a.Give(context.Background(), "Петя", 1); err == nil || !strings.Contains(err.Error(), "его нужно обновить") {
+		t.Fatal(err)
+	}
+}

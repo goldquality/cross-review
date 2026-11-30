@@ -245,3 +245,24 @@ func TestHealthzDrain(t *testing.T) {
 		t.Fatal("с флагом drain:", code)
 	}
 }
+
+func TestHTTPGive(t *testing.T) {
+	e := newEnv(t)
+	srv := httptest.NewServer(e.s.Handler(log.New(io.Discard, "", 0), nil))
+	defer srv.Close()
+	vasya, petya := e.joinKey("Вася"), e.joinKey("Петя")
+	e.s.Grant("Вася", 2) // 4
+	if code, out := call(t, srv, "POST", "/v1/transfers", vasya.Key, map[string]any{"to": "Петя", "amount": 3}); code != http.StatusUnprocessableEntity || out["error"] == nil {
+		t.Fatal("себе остаётся не меньше двух:", code, out)
+	}
+	if code, _ := call(t, srv, "POST", "/v1/transfers", vasya.Key, map[string]any{"to": "Петя", "amount": "2"}); code != http.StatusBadRequest {
+		t.Fatal("баллы — число:", code)
+	}
+	code, out := call(t, srv, "POST", "/v1/transfers", vasya.Key, map[string]any{"to": "петя", "amount": 2})
+	if code != 200 || out["to"] != "Петя" || out["balance"].(float64) != 2 {
+		t.Fatal(code, out)
+	}
+	if _, out := call(t, srv, "POST", "/v1/heartbeat", petya.Key, map[string]any{}); out["balance"].(float64) != 4 {
+		t.Fatal(out)
+	}
+}

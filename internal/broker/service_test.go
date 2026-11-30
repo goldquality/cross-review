@@ -847,3 +847,63 @@ func TestSnapshotAndEventsPruned(t *testing.T) {
 		t.Fatal("доставленные уведомления старше 30 дней удаляются:", before, count())
 	}
 }
+
+func TestGive(t *testing.T) {
+	e := newEnv(t)
+	vasya, petya := e.join("Вася"), e.join("Петя")
+	// На старте 2 балла, а себе остаётся не меньше KeepAfterGive: передавать нечего.
+	if _, err := e.s.Give(vasya, "Петя", 1); !isUserErr(err) || !strings.Contains(err.Error(), "сверх 2") {
+		t.Fatal("передать можно только баллы сверх двух:", err)
+	}
+	e.s.Grant("Вася", 3) // 5
+	for _, c := range []struct {
+		to string
+		n  int
+	}{
+		{"Петя", 4},               // осталось бы 1
+		{"Петя", 0}, {"Петя", -1}, // не баллы
+		{"Вася", 1}, {" вася ", 1}, // себе
+		{"Нет такого", 1}, {"", 1}, // нет участника
+		{"Пeтя", 1},                   // латинская «e»: не Петя
+		{strings.Repeat("я", 200), 1}, // не имя
+	} {
+		if _, err := e.s.Give(vasya, c.to, c.n); !isUserErr(err) {
+			t.Errorf("%q %d: %v", c.to, c.n, err)
+		}
+	}
+	if e.balance(vasya) != 5 || e.balance(petya) != 2 {
+		t.Fatal("отказ не трогает баллы:", e.balance(vasya), e.balance(petya))
+	}
+	g, err := e.s.Give(vasya, "петя", 3)
+	if err != nil || g.To != "Петя" || g.Balance != 2 {
+		t.Fatal(g, err)
+	}
+	if e.balance(vasya) != 2 || e.balance(petya) != 5 {
+		t.Fatal(e.balance(vasya), e.balance(petya))
+	}
+	// Получатель узнаёт о передаче на следующей отметке.
+	if ev := events(e.beat(petya)); !strings.Contains(ev, "+3 балла от участника Вася, баланс 5") {
+		t.Fatal(ev)
+	}
+	// Отозванному не передать.
+	e.s.Grant("Вася", 1)
+	if err := e.s.Revoke("Петя"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.Give(vasya, "Петя", 1); !isUserErr(err) {
+		t.Fatal("отозванный участник:", err)
+	}
+	// Администратор видит, кто кому передавал.
+	list, err := e.s.Transfers(10)
+	if err != nil || len(list) != 1 || list[0].From != "Вася" || list[0].To != "Петя" || list[0].Amount != 3 || list[0].At != e.now.Unix() {
+		t.Fatal(list, err)
+	}
+}
+
+func TestPoints(t *testing.T) {
+	for n, want := range map[int]string{1: "1 балл", 2: "2 балла", 5: "5 баллов", 11: "11 баллов", 12: "12 баллов", 21: "21 балл", 22: "22 балла", 111: "111 баллов"} {
+		if got := points(n); got != want {
+			t.Errorf("%d: %q", n, got)
+		}
+	}
+}

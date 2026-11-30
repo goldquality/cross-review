@@ -83,6 +83,26 @@ func TestBuildViewTeamOnlyOnline(t *testing.T) {
 	}
 }
 
+func TestBuildViewGive(t *testing.T) {
+	for bal, want := range map[int]int{0: 0, 2: 0, 3: 1, 7: 5} {
+		v := buildView(client.State{Configured: true, Online: true, Balance: bal}, nil, false)
+		if v.GiveMax != want || v.GiveKeep != client.KeepAfterGive {
+			t.Errorf("баланс %d: можно передать %d, а нужно %d", bal, v.GiveMax, want)
+		}
+	}
+	if v := buildView(client.State{Balance: 7}, nil, false); v.GiveMax != 0 {
+		t.Fatal("без подключения передавать нечем:", v.GiveMax)
+	}
+	// Подсказки в поле «Кому» — команда без себя.
+	st := client.State{Configured: true, Online: true, Name: "Петя", Team: client.Team{
+		Online: []client.Teammate{{Name: "петя", State: "free"}, {Name: "Аня", State: "busy"}},
+		Top:    []client.Teammate{{Name: "Коля", Balance: 9}, {Name: "Аня"}},
+	}}
+	if v := buildView(st, nil, false); !slices.Equal(v.GiveTo, []string{"Аня", "Коля"}) {
+		t.Fatal(v.GiveTo)
+	}
+}
+
 func TestReviewLog(t *testing.T) {
 	cases := []struct {
 		st   client.State

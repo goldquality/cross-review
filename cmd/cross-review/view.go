@@ -36,6 +36,9 @@ type View struct {
 	LastLog     bool // есть лог последнего ревью
 	Autostart   bool
 	PauseHours  []int
+	GiveMax     int      // сколько баллов можно передать: всё сверх GiveKeep
+	GiveKeep    int      // сколько баллов остаётся после передачи
+	GiveTo      []string // подсказки в поле «Кому»: команда без себя
 }
 
 // CurrentView — ревью, которое идёт сейчас.
@@ -92,6 +95,10 @@ func buildView(st client.State, projects []client.Project, autostart bool) View 
 		LastLog:     st.LastLog != "",
 		Autostart:   autostart,
 		PauseHours:  PauseHours,
+		GiveKeep:    client.KeepAfterGive,
+	}
+	if st.Configured {
+		v.GiveMax = max(0, st.Balance-client.KeepAfterGive)
 	}
 	if v.Name == "" {
 		v.Name = "cross-review"
@@ -106,6 +113,11 @@ func buildView(st client.State, projects []client.Project, autostart bool) View 
 	v.StateKind, v.StateWord, v.StateRest = stateLine(st)
 	if st.Online && len(st.Team.Top) > 0 {
 		v.Team, v.TeamOnline = teamView(st.Team, st.Name)
+	}
+	for _, m := range v.Team {
+		if !m.Me {
+			v.GiveTo = append(v.GiveTo, m.Name)
+		}
 	}
 	ignored := map[string]bool{}
 	for _, r := range st.Ignored {

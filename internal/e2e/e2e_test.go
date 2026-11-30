@@ -251,6 +251,23 @@ func TestReviewRound(t *testing.T) {
 	if _, _, err := vasya.agent.RequestReview(ctx, "https://gitlab.example.com/acme/other/-/merge_requests/1"); err == nil || !strings.Contains(err.Error(), "нет в настройках") {
 		t.Fatal("чужой проект:", err)
 	}
+	// Передача баллов: у ревьюера 3, себе остаётся 2 — передать можно 1. Вася узнаёт об этом
+	// на следующей отметке.
+	if _, err := reviewer.agent.Give(ctx, "Вася", 2); err == nil || !strings.Contains(err.Error(), "сейчас можно передать 1 балл") {
+		t.Fatal("себе остаётся два балла:", err)
+	}
+	g, err := reviewer.agent.Give(ctx, " вася ", 1)
+	if err != nil || g.To != "Вася" || g.Balance != 2 || reviewer.agent.State().Balance != 2 {
+		t.Fatal(g, err)
+	}
+	if s := client.DescribeGive(g, 1); s != "Вася получает 1 балл, у тебя осталось 2" {
+		t.Fatal(s)
+	}
+	vasya.agent.Kick()
+	waitFor(t, "уведомление о баллах", func() bool {
+		return vasya.notes.has("+1 балл от участника "+reviewer.name) && vasya.agent.State().Balance == 1
+	})
+
 	// За весь круг Вася отметился много раз, а о новой версии ему сказали один раз.
 	if c := vasya.notes.count("Вышла cross-review"); c != 1 {
 		t.Fatal("напоминаний об обновлении:", c)

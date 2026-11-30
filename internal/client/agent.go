@@ -439,6 +439,53 @@ func (a *Agent) RequestReview(ctx context.Context, link string) (mrurl.MR, Reque
 	return mr, r, err
 }
 
+// KeepAfterGive — сколько баллов остаётся у участника после передачи. Повторяет правило брокера,
+// чтобы окно подсказало, сколько можно передать; решает брокер.
+const KeepAfterGive = 2
+
+// Give передаёт amount баллов участнику to.
+func (a *Agent) Give(ctx context.Context, to string, amount int) (Given, error) {
+	to = strings.TrimSpace(to)
+	if to == "" {
+		return Given{}, errors.New("кому передать: впиши имя участника")
+	}
+	if amount < 1 {
+		return Given{}, errors.New("передать можно от 1 балла")
+	}
+	if a.Store.Get().Key == "" {
+		return Given{}, errors.New("клиент не подключён к брокеру")
+	}
+	g, err := a.api().Give(ctx, to, amount)
+	// Брокер старше передачи баллов не знает этого адреса.
+	var be *BrokerError
+	if errors.As(err, &be) && be.Status == http.StatusNotFound {
+		return Given{}, errors.New("брокер ещё не умеет передавать баллы: его нужно обновить")
+	}
+	if err != nil {
+		return Given{}, err
+	}
+	a.set(func(s *State) { s.Balance = g.Balance })
+	return g, nil
+}
+
+// DescribeGive — итог передачи для человека.
+func DescribeGive(g Given, amount int) string {
+	return fmt.Sprintf("%s получает %s, у тебя осталось %d", g.To, points(amount), g.Balance)
+}
+
+// points — «1 балл», «2 балла», «5 баллов».
+func points(n int) string {
+	d, h := n%10, n%100
+	w := "баллов"
+	switch {
+	case d == 1 && h != 11:
+		w = "балл"
+	case d >= 2 && d <= 4 && (h < 12 || h > 14):
+		w = "балла"
+	}
+	return fmt.Sprintf("%d %s", n, w)
+}
+
 // DescribeRequest — текст уведомления о принятом запросе.
 func DescribeRequest(mr mrurl.MR, r Requested) string {
 	if r.Waiting {

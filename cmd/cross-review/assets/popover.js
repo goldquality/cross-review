@@ -73,6 +73,25 @@ function render(v) {
   }) : [el("li", "small muted", "Проектов нет: впиши их в файл настроек")]);
   $("autostart").checked = v.Autostart;
   text("version", v.Version);
+  renderGive(v);
+}
+
+// Передача баллов: подсказки «Кому» — команда, сколько можно — всё сверх GiveKeep. Введённое
+// человеком не трогаем: окно перерисовывается при каждом изменении состояния.
+function renderGive(v) {
+  fill($("give-names"), (v.GiveTo || []).map((n) => el("option", null, n)));
+  const can = v.GiveMax > 0;
+  text("give-note", can ? `доступно ${v.GiveMax} · ${v.GiveKeep} остаются тебе` : `только баллы сверх ${v.GiveKeep}`);
+  for (const id of ["give-to", "give-amount", "give-submit"]) $(id).disabled = !can;
+  $("give-amount").max = String(Math.max(1, v.GiveMax));
+  if (!can) hideGiveConfirm();
+}
+
+let giveAsk = null; // передача, которая ждёт подтверждения
+
+function hideGiveConfirm() {
+  giveAsk = null;
+  $("give-confirm").hidden = true;
 }
 
 async function refresh() {
@@ -146,10 +165,55 @@ $("request").addEventListener("submit", async (e) => {
   }
   refresh();
 });
+// Передачу не отменить, поэтому сначала вопрос с именем и числом.
+$("give").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const to = $("give-to").value.trim();
+  const n = Number($("give-amount").value);
+  const out = $("give-result");
+  out.className = "small err";
+  if (!to) {
+    out.textContent = "Впиши, кому передать";
+    return;
+  }
+  if (!Number.isInteger(n) || n < 1) {
+    out.textContent = "Сколько баллов: целое число от 1";
+    return;
+  }
+  if (view && n > view.GiveMax) {
+    out.textContent = "Сейчас доступно " + view.GiveMax;
+    return;
+  }
+  out.textContent = "";
+  giveAsk = { to, n };
+  text("give-question", `Передать ${n} ${points(n)} участнику ${to}?`);
+  $("give-confirm").hidden = false;
+  $("give-yes").focus();
+});
+$("give-to").addEventListener("input", hideGiveConfirm);
+$("give-amount").addEventListener("input", hideGiveConfirm);
+$("give-no").onclick = hideGiveConfirm;
+$("give-yes").onclick = async () => {
+  const ask = giveAsk;
+  hideGiveConfirm();
+  if (!ask) return;
+  const out = $("give-result");
+  out.className = "small muted";
+  out.textContent = "Передаю…";
+  try {
+    out.textContent = await call("Give", ask.to, ask.n);
+    $("give-to").value = "";
+    $("give-amount").value = "1";
+  } catch (err) {
+    out.className = "small err";
+    out.textContent = errorText(err);
+  }
+  refresh();
+};
 $("unpause").onclick = () => act(() => call("Pause", 0));
 $("stop").onclick = () => act(() => call("StopCurrent"));
-$("log").onclick = () => call("OpenLastLog");
-$("last-log").onclick = () => call("OpenLastLog");
+$("log").onclick = () => call("OpenLog");
+$("last-log").onclick = () => call("OpenLog");
 $("settings").onclick = () => act(() => call("OpenSettings"));
 $("settings-err-open").onclick = () => act(() => call("OpenSettings"));
 $("update-open").onclick = () => call("OpenReleases");

@@ -82,6 +82,13 @@ CREATE TABLE IF NOT EXISTS invites(
 CREATE TABLE IF NOT EXISTS repos(
 	repo TEXT PRIMARY KEY
 );
+CREATE TABLE IF NOT EXISTS transfers(
+	id      INTEGER PRIMARY KEY,
+	from_id INTEGER NOT NULL REFERENCES members(id),
+	to_id   INTEGER NOT NULL REFERENCES members(id),
+	amount  INTEGER NOT NULL,
+	at      INTEGER NOT NULL
+);
 `
 
 // OpenDB открывает базу брокера и создаёт схему. Одно соединение: записи идут по очереди, а

@@ -48,6 +48,18 @@ func (u *UI) Request(link string) (string, error) {
 	return client.Clean(msg), nil
 }
 
+// Give передаёт amount баллов участнику to — имени из поля формы. С именем брокер ничего не
+// делает, только ищет его среди участников: ни команд, ни путей, ни адресов за ним нет.
+func (u *UI) Give(to string, amount int) (string, error) {
+	ctx, cancel := context.WithTimeout(u.d.ctx, 30*time.Second)
+	defer cancel()
+	g, err := u.d.agent.Give(ctx, to, amount)
+	if err != nil {
+		return "", errors.New(client.Clean(err.Error()))
+	}
+	return client.Clean(client.DescribeGive(g, amount)), nil
+}
+
 // Pause ставит паузу на hours часов из PauseHours; 0 снимает её.
 func (u *UI) Pause(hours int) error {
 	if hours != 0 && !slices.Contains(PauseHours, hours) {
@@ -63,9 +75,9 @@ func (u *UI) StopCurrent() {
 	}
 }
 
-// OpenLastLog открывает лог последнего ревью.
-func (u *UI) OpenLastLog() {
-	if p := u.d.agent.State().LastLog; p != "" {
+// OpenLog открывает лог идущего ревью, а если ревью не идёт — последнего.
+func (u *UI) OpenLog() {
+	if p := reviewLog(u.d.currentState()); p != "" {
 		openFile(p)
 	}
 }

@@ -224,6 +224,19 @@ func (a *API) Whoami(ctx context.Context) (Me, error) {
 	return out, err
 }
 
+// Given — итог передачи баллов: кому, как его знает брокер, и сколько осталось у передавшего.
+type Given struct {
+	To      string `json:"to"`
+	Balance int    `json:"balance"`
+}
+
+// Give передаёт amount баллов участнику по имени.
+func (a *API) Give(ctx context.Context, to string, amount int) (Given, error) {
+	var out Given
+	_, err := a.do(ctx, "POST", "/v1/transfers", map[string]any{"to": to, "amount": amount}, &out)
+	return out, err
+}
+
 // MyRequests — мои последние запросы.
 func (a *API) MyRequests(ctx context.Context) ([]RequestInfo, error) {
 	var out []RequestInfo

@@ -6,6 +6,7 @@
 //	broker members                   участники, баланс, активность
 //	broker revoke <имя>              отозвать ключ участника; имя остаётся за ним
 //	broker grant <имя> <n>           начислить (или списать, n < 0) баллы
+//	broker transfers                 последние передачи баллов между участниками
 //	broker repos [add|remove <url>]  разрешённые репо
 //	broker snapshot                  записать снимок базы сейчас
 //
@@ -117,6 +118,18 @@ func run(args []string) error {
 		}
 		fmt.Printf("%s: %+d\n", args[0], n)
 		return nil
+	case "transfers":
+		list, err := s.Transfers(50)
+		if err != nil {
+			return err
+		}
+		if len(list) == 0 {
+			fmt.Println("Передач баллов не было.")
+		}
+		for _, t := range list {
+			fmt.Printf("%s  %s → %s  %d\n", time.Unix(t.At, 0).Format("02.01 15:04"), t.From, t.To, t.Amount)
+		}
+		return nil
 	case "repos":
 		return repos(s, args)
 	case "snapshot":
@@ -130,7 +143,7 @@ func run(args []string) error {
 		fmt.Println("снимок базы:", path)
 		return nil
 	}
-	return fmt.Errorf("неизвестная команда %q: serve, invite, invites, members, revoke, grant, repos, snapshot", cmd)
+	return fmt.Errorf("неизвестная команда %q: serve, invite, invites, members, revoke, grant, transfers, repos, snapshot", cmd)
 }
 
 func printInvite(inv broker.Invite) {

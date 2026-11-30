@@ -97,7 +97,9 @@ func TestReviewRound(t *testing.T) {
 
 	root := t.TempDir()
 	script := filepath.Join(root, "review.sh")
-	os.WriteFile(script, []byte("#!/bin/sh\nprintf '%s\\n' \"$#\" \"$@\" > \"$CROSS_REVIEW_HOME/args\"\n"), 0o755)
+	// Ревью идёт, пока тест не создаст файл go: так видно состояние клиента посреди ревью.
+	os.WriteFile(script, []byte("#!/bin/sh\nprintf '%s\\n' \"$#\" \"$@\" > \"$CROSS_REVIEW_HOME/args\"\n"+
+		"echo идёт ревью\nwhile [ ! -e \"$CROSS_REVIEW_HOME/go\" ]; do sleep 0.05; done\n"), 0o755)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -182,7 +184,21 @@ func TestReviewRound(t *testing.T) {
 	if r.Reviewers[0] == "Маша" {
 		silent, reviewer = members[2], members[1]
 	}
+	// Пока ревью идёт, кнопка «лог» открывает его лог: путь известен с начала запуска.
+	waitFor(t, "лог идущего ревью", func() bool {
+		cur := reviewer.agent.State().Current
+		if cur == nil || cur.LogPath == "" {
+			return false
+		}
+		b, _ := os.ReadFile(cur.LogPath)
+		return strings.Contains(string(b), "идёт ревью")
+	})
+	running := reviewer.agent.State().Current.LogPath
+	os.WriteFile(filepath.Join(root, "go"), nil, 0o644)
 	waitFor(t, "ревью выполнено", func() bool { return reviewer.notes.has("ревью готово, +1") })
+	if last := reviewer.agent.State().LastLog; last != running {
+		t.Fatalf("лог последнего ревью %q, а шёл %q", last, running)
+	}
 	if !silent.notes.has("ответа не было, задание ушло другому") {
 		t.Fatal("промолчавший узнаёт, что задание ушло:", silent.notes.list)
 	}
@@ -235,6 +251,23 @@ func TestReviewRound(t *testing.T) {
 	if _, _, err := vasya.agent.RequestReview(ctx, "https://gitlab.example.com/acme/other/-/merge_requests/1"); err == nil || !strings.Contains(err.Error(), "нет в настройках") {
 		t.Fatal("чужой проект:", err)
 	}
+	// Передача баллов: у ревьюера 3, себе остаётся 2 — передать можно 1. Вася узнаёт об этом
+	// на следующей отметке.
+	if _, err := reviewer.agent.Give(ctx, "Вася", 2); err == nil || !strings.Contains(err.Error(), "сейчас можно передать 1 балл") {
+		t.Fatal("себе остаётся два балла:", err)
+	}
+	g, err := reviewer.agent.Give(ctx, " вася ", 1)
+	if err != nil || g.To != "Вася" || g.Balance != 2 || reviewer.agent.State().Balance != 2 {
+		t.Fatal(g, err)
+	}
+	if s := client.DescribeGive(g, 1); s != "Вася получает 1 балл, у тебя осталось 2" {
+		t.Fatal(s)
+	}
+	vasya.agent.Kick()
+	waitFor(t, "уведомление о баллах", func() bool {
+		return vasya.notes.has("+1 балл от участника "+reviewer.name) && vasya.agent.State().Balance == 1
+	})
+
 	// За весь круг Вася отметился много раз, а о новой версии ему сказали один раз.
 	if c := vasya.notes.count("Вышла cross-review"); c != 1 {
 		t.Fatal("напоминаний об обновлении:", c)

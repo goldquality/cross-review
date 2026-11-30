@@ -133,7 +133,7 @@ func TestRunDoesNotWaitForBackgroundChildren(t *testing.T) {
 	dir := t.TempDir()
 	p := Project{Repo: "gitlab.example.com/a/b", Workdir: dir, Command: []string{"/bin/sh", "-c", "sleep 3 & echo готово", "<LINK>"}}
 	start := time.Now()
-	res, err := Run(context.Background(), p, mr, filepath.Join(dir, "logs"), nil)
+	res, err := Run(context.Background(), p, mr, NewLogPath(filepath.Join(dir, "logs"), mr), nil)
 	if err != nil || res.ExitCode != 0 || time.Since(start) > 2*time.Second {
 		t.Fatal("ревью закончилось, фоновый потомок держит вывод — итог сразу и удачный:", res, err, time.Since(start))
 	}
@@ -181,5 +181,35 @@ func TestBeatLimitsNotificationsAndReportsIgnored(t *testing.T) {
 	}
 	if st := a.State(); len(st.Ignored) != 1 {
 		t.Fatal(st.Ignored)
+	}
+}
+
+// Брокер старше передачи баллов не знает /v1/transfers: человеку — что брокер надо обновить, а не
+// «брокер ответил 404».
+func TestGiveOnOldBroker(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	dir := t.TempDir()
+	path := filepath.Join(dir, SettingsFile)
+	writeFile(t, path, "broker: "+srv.URL+"\ncommand: x <LINK>\nworkdir: "+dir+"\nprojects:\n  - repo: https://gitlab.example.com/a/b\n")
+	s, err := OpenStore(dir, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &Agent{Store: s}
+	if _, err := a.Give(context.Background(), "Петя", 1); err == nil || !strings.Contains(err.Error(), "не подключён") {
+		t.Fatal("без ключа:", err)
+	}
+	s.updateState(func(st *state) { st.Broker, st.Key = srv.URL, "crk_x" })
+	for _, c := range []struct {
+		to string
+		n  int
+	}{{" ", 1}, {"Петя", 0}} {
+		if _, err := a.Give(context.Background(), c.to, c.n); err == nil || strings.Contains(err.Error(), "обновить") {
+			t.Fatalf("%q %d: клиент отказывает сам, до брокера: %v", c.to, c.n, err)
+		}
+	}
+	if _, err := a.Give(context.Background(), "Петя", 1); err == nil || !strings.Contains(err.Error(), "его нужно обновить") {
+		t.Fatal(err)
 	}
 }

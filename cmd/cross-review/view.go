@@ -36,6 +36,9 @@ type View struct {
 	LastLog     bool // есть лог последнего ревью
 	Autostart   bool
 	PauseHours  []int
+	GiveMax     int      // сколько баллов можно передать: всё сверх GiveKeep
+	GiveKeep    int      // сколько баллов остаётся после передачи
+	GiveTo      []string // подсказки в поле «Кому»: команда без себя
 }
 
 // CurrentView — ревью, которое идёт сейчас.
@@ -92,6 +95,10 @@ func buildView(st client.State, projects []client.Project, autostart bool) View 
 		LastLog:     st.LastLog != "",
 		Autostart:   autostart,
 		PauseHours:  PauseHours,
+		GiveKeep:    client.KeepAfterGive,
+	}
+	if st.Configured {
+		v.GiveMax = max(0, st.Balance-client.KeepAfterGive)
 	}
 	if v.Name == "" {
 		v.Name = "cross-review"
@@ -106,6 +113,11 @@ func buildView(st client.State, projects []client.Project, autostart bool) View 
 	v.StateKind, v.StateWord, v.StateRest = stateLine(st)
 	if st.Online && len(st.Team.Top) > 0 {
 		v.Team, v.TeamOnline = teamView(st.Team, st.Name)
+	}
+	for _, m := range v.Team {
+		if !m.Me {
+			v.GiveTo = append(v.GiveTo, m.Name)
+		}
 	}
 	ignored := map[string]bool{}
 	for _, r := range st.Ignored {
@@ -162,6 +174,15 @@ func stateLine(st client.State) (kind, word, rest string) {
 }
 
 // clock — время паузы: сегодня — только часы, иначе с датой.
+// reviewLog — лог для кнопки «лог»: идущего ревью, а если ревью не идёт — последнего. Пока ревью
+// идёт, лог прошлого не подставляется: его легко принять за текущий.
+func reviewLog(st client.State) string {
+	if st.Current != nil {
+		return st.Current.LogPath
+	}
+	return st.LastLog
+}
+
 func clock(t, now time.Time) string {
 	if y, m, d := t.Date(); y == now.Year() && m == now.Month() && d == now.Day() {
 		return t.Format("15:04")

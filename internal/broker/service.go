@@ -41,7 +41,10 @@ const (
 	InviteTTL = 7 * 24 * time.Hour
 	// MaxOpenRequests — сколько запросов участника могут идти одновременно.
 	MaxOpenRequests = 5
-	eventsKeep      = 30 * 24 * time.Hour
+	// KeepAfterGive — сколько баллов остаётся у участника после передачи: передать можно только
+	// баллы сверх этого.
+	KeepAfterGive = 2
+	eventsKeep    = 30 * 24 * time.Hour
 )
 
 // Ошибки, которые видит участник.
@@ -1358,4 +1361,112 @@ func (s *Service) Grant(name string, n int) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// --- передача баллов -----------------------------------------------------------
+
+// Given — итог передачи баллов: кому, как его знает брокер, и сколько осталось у передавшего.
+type Given struct {
+	To      string `json:"to"`
+	Balance int    `json:"balance"`
+}
+
+// Give передаёт n баллов от участника m участнику по имени. У передающего остаётся не меньше
+// KeepAfterGive баллов. Получатель узнаёт о передаче на следующей отметке.
+func (s *Service) Give(m Member, to string, n int) (Given, error) {
+	to = strings.TrimSpace(to)
+	if utf8.RuneCountInString(to) > 100 {
+		return Given{}, userErr("имя участника длиннее 100 символов")
+	}
+	if n < 1 {
+		return Given{}, userErr("передать можно от 1 балла")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Given{}, err
+	}
+	defer tx.Rollback()
+	toID, err := s.memberID(tx, to)
+	if err != nil {
+		return Given{}, err
+	}
+	if toID == m.ID {
+		return Given{}, userErr("себе передать нельзя")
+	}
+	bal, err := balance(tx, m.ID)
+	if err != nil {
+		return Given{}, err
+	}
+	if bal <= KeepAfterGive {
+		return Given{}, userErr("передать можно только баллы сверх %d, а у тебя %s", KeepAfterGive, points(bal))
+	}
+	if bal-n < KeepAfterGive {
+		return Given{}, userErr("сейчас можно передать %s: %s остаются у тебя", points(bal-KeepAfterGive), points(KeepAfterGive))
+	}
+	var toName string
+	if err := tx.QueryRow(`SELECT name FROM members WHERE id = ?`, toID).Scan(&toName); err != nil {
+		return Given{}, err
+	}
+	toBal, err := balance(tx, toID)
+	if err != nil {
+		return Given{}, err
+	}
+	now := s.now()
+	if _, err := tx.Exec(`INSERT INTO transfers(from_id, to_id, amount, at) VALUES(?,?,?,?)`, m.ID, toID, n, now); err != nil {
+		return Given{}, err
+	}
+	if _, err := tx.Exec(`INSERT INTO ledger(member_id, delta, reason, at) VALUES(?,?, 'transfer', ?), (?,?, 'transfer', ?)`,
+		m.ID, -n, now, toID, n, now); err != nil {
+		return Given{}, err
+	}
+	if err := addEvent(tx, toID, now, fmt.Sprintf("+%s от участника %s, баланс %d", points(n), m.Name, toBal+n)); err != nil {
+		return Given{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Given{}, err
+	}
+	return Given{To: toName, Balance: bal - n}, nil
+}
+
+// Transfer — запись журнала передач для администратора.
+type Transfer struct {
+	At       int64
+	From, To string
+	Amount   int
+}
+
+// Transfers — последние limit передач баллов, новые первыми.
+func (s *Service) Transfers(limit int) ([]Transfer, error) {
+	rows, err := s.db.Query(`
+		SELECT t.at, f.name, r.name, t.amount FROM transfers t
+		JOIN members f ON f.id = t.from_id JOIN members r ON r.id = t.to_id
+		ORDER BY t.id DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Transfer
+	for rows.Next() {
+		var t Transfer
+		if err := rows.Scan(&t.At, &t.From, &t.To, &t.Amount); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// points — «1 балл», «2 балла», «5 баллов».
+func points(n int) string {
+	d, h := n%10, n%100
+	w := "баллов"
+	switch {
+	case d == 1 && h != 11:
+		w = "балл"
+	case d >= 2 && d <= 4 && (h < 12 || h > 14):
+		w = "балла"
+	}
+	return fmt.Sprintf("%d %s", n, w)
 }

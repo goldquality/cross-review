@@ -11,7 +11,7 @@ import (
 // он должен быть намерением (без команд, путей и адресов) и попасть в этот список осознанно.
 func TestUIMethods(t *testing.T) {
 	want := []string{
-		"ClipboardMR", "HideWindow", "OpenLastLog", "OpenReleases", "OpenSettings", "PanelResize",
+		"ClipboardMR", "Give", "HideWindow", "OpenLog", "OpenReleases", "OpenSettings", "PanelResize",
 		"Pause", "Quit", "Request", "Requests", "SetAutostart", "StopCurrent", "ToastAction",
 		"ToastHover", "Toasts", "View",
 	}
@@ -20,9 +20,10 @@ func TestUIMethods(t *testing.T) {
 	for i := range typ.NumMethod() {
 		m := typ.Method(i)
 		got = append(got, m.Name)
-		// Строку принимает только Request: её разбирает mrurl так же строго, как ссылку от брокера.
+		// Строку принимают только Request — её разбирает mrurl так же строго, как ссылку от брокера, —
+		// и Give: имя участника брокер только ищет среди участников.
 		for j := 1; j < m.Type.NumIn(); j++ {
-			if m.Type.In(j).Kind() == reflect.String && m.Name != "Request" {
+			if m.Type.In(j).Kind() == reflect.String && m.Name != "Request" && m.Name != "Give" {
 				t.Errorf("%s принимает строку: страница не должна передавать команды, пути и адреса", m.Name)
 			}
 		}

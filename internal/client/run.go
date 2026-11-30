@@ -37,10 +37,18 @@ type Result struct {
 	Duration time.Duration
 }
 
-// Run запускает команду проекта для MR. Ссылка — каноничная, собранная из разобранных частей;
-// она подставляется на место <LINK> внутри своего аргумента, процесс стартует без шелла, в папке
-// запуска проекта, с закрытым stdin. Отмена ctx или тайм-аут убивают всё дерево процессов.
-func Run(ctx context.Context, p Project, mr mrurl.MR, logDir string, env []string) (Result, error) {
+// NewLogPath — файл лога для нового запуска по MR. Имя начинается со времени запуска: логи идут по
+// порядку, и старые удаляются первыми. Путь известен до запуска, чтобы лог идущего ревью можно было
+// открыть из окна.
+func NewLogPath(logDir string, mr mrurl.MR) string {
+	return filepath.Join(logDir, time.Now().Format("20060102-150405")+"-"+strings.ReplaceAll(mr.Short(), "!", "-")+".log")
+}
+
+// Run запускает команду проекта для MR и пишет её вывод в logPath. Ссылка — каноничная, собранная
+// из разобранных частей; она подставляется на место <LINK> внутри своего аргумента, процесс
+// стартует без шелла, в папке запуска проекта, с закрытым stdin. Отмена ctx или тайм-аут убивают
+// всё дерево процессов.
+func Run(ctx context.Context, p Project, mr mrurl.MR, logPath string, env []string) (Result, error) {
 	if p.Repo != mr.Repo.String() {
 		return Result{}, fmt.Errorf("MR %s не из проекта %s", mr, p.Repo)
 	}
@@ -48,11 +56,10 @@ func Run(ctx context.Context, p Project, mr mrurl.MR, logDir string, env []strin
 		return Result{}, errors.New("у проекта нет команды")
 	}
 	argv := Substitute(p.Command, mr.String())
+	logDir := filepath.Dir(logPath)
 	if err := os.MkdirAll(logDir, 0o700); err != nil {
 		return Result{}, err
 	}
-	name := time.Now().Format("20060102-150405") + "-" + strings.ReplaceAll(mr.Short(), "!", "-") + ".log"
-	logPath := filepath.Join(logDir, name)
 	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return Result{}, err

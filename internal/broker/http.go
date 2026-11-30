@@ -22,7 +22,7 @@ const maxBody = 64 << 10
 func (s *Service) Handler(logger *log.Logger, proxies []netip.Prefix) http.Handler {
 	h := &api{s: s, log: logger, proxies: proxies,
 		joins: newLimiter(10, time.Minute), badKeys: newLimiter(30, time.Minute),
-		requests: newLimiter(6, time.Minute), calls: newLimiter(240, time.Minute)}
+		requests: newLimiter(6, time.Minute), gives: newLimiter(6, time.Minute), calls: newLimiter(240, time.Minute)}
 	mux := http.NewServeMux()
 	// HEALTH_DRAIN_FILE — флаг перед остановкой реплики: пока файл есть, /healthz отвечает 503, и
 	// прокси перестаёт слать сюда запросы, а новая реплика рядом уже принимает их.
@@ -45,14 +45,15 @@ func (s *Service) Handler(logger *log.Logger, proxies []netip.Prefix) http.Handl
 	mux.HandleFunc("POST /v1/requests", h.auth(h.createRequest))
 	mux.HandleFunc("GET /v1/requests", h.auth(h.myRequests))
 	mux.HandleFunc("GET /v1/me", h.auth(h.me))
+	mux.HandleFunc("POST /v1/transfers", h.auth(h.give))
 	return mux
 }
 
 type api struct {
-	s                               *Service
-	log                             *log.Logger
-	proxies                         []netip.Prefix
-	joins, badKeys, requests, calls *limiter
+	s                                      *Service
+	log                                    *log.Logger
+	proxies                                []netip.Prefix
+	joins, badKeys, requests, gives, calls *limiter
 }
 
 func (h *api) auth(next func(http.ResponseWriter, *http.Request, Member)) http.HandlerFunc {
@@ -219,6 +220,27 @@ func (h *api) me(w http.ResponseWriter, r *http.Request, m Member) {
 		h.fail(w, err)
 		return
 	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *api) give(w http.ResponseWriter, r *http.Request, m Member) {
+	if !h.gives.allow(strconv.FormatInt(m.ID, 10)) {
+		writeErr(w, http.StatusTooManyRequests, "слишком много передач баллов, подожди минуту")
+		return
+	}
+	var in struct {
+		To     string `json:"to"`
+		Amount int    `json:"amount"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	out, err := h.s.Give(m, in.To, in.Amount)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	h.log.Printf("give: %s → %s, %d", m.Name, out.To, in.Amount)
 	writeJSON(w, http.StatusOK, out)
 }
 

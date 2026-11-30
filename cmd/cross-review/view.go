@@ -162,6 +162,15 @@ func stateLine(st client.State) (kind, word, rest string) {
 }
 
 // clock — время паузы: сегодня — только часы, иначе с датой.
+// reviewLog — лог для кнопки «лог»: идущего ревью, а если ревью не идёт — последнего. Пока ревью
+// идёт, лог прошлого не подставляется: его легко принять за текущий.
+func reviewLog(st client.State) string {
+	if st.Current != nil {
+		return st.Current.LogPath
+	}
+	return st.LastLog
+}
+
 func clock(t, now time.Time) string {
 	if y, m, d := t.Date(); y == now.Year() && m == now.Month() && d == now.Day() {
 		return t.Format("15:04")

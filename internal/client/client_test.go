@@ -208,7 +208,7 @@ func TestRunPassesLinkAsOneArgument(t *testing.T) {
 	os.WriteFile(script, []byte("#!/bin/sh\necho \"argc=$#\"\nfor a in \"$@\"; do echo \"arg=[$a]\"; done\npwd\nexit 7\n"), 0o755)
 	mr, _ := mrurl.ParseMR("https://gitlab.example.com/acme/shop/-/merge_requests/9")
 	p := Project{Repo: mr.Repo.String(), Workdir: dir, Command: []string{"./review.sh", "review", "<LINK>"}}
-	res, err := Run(context.Background(), p, mr, filepath.Join(dir, "logs"), os.Environ())
+	res, err := Run(context.Background(), p, mr, NewLogPath(filepath.Join(dir, "logs"), mr), os.Environ())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func TestRunPassesLinkAsOneArgument(t *testing.T) {
 		t.Fatal(string(log))
 	}
 	other, _ := mrurl.ParseMR("https://gitlab.example.com/acme/other/-/merge_requests/1")
-	if _, err := Run(context.Background(), p, other, dir, nil); err == nil {
+	if _, err := Run(context.Background(), p, other, NewLogPath(dir, other), nil); err == nil {
 		t.Fatal("MR чужого репо запущен")
 	}
 }
@@ -240,7 +240,7 @@ func TestRunStopKillsTree(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { time.Sleep(300 * time.Millisecond); cancel() }()
 	start := time.Now()
-	res, err := Run(ctx, p, mr, dir, os.Environ())
+	res, err := Run(ctx, p, mr, NewLogPath(dir, mr), os.Environ())
 	if err != nil || res.ExitCode != -1 || time.Since(start) > 5*time.Second || !strings.Contains(res.Tail, "остановлено") {
 		t.Fatal(res, err, time.Since(start))
 	}

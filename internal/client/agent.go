@@ -314,10 +314,11 @@ func (a *Agent) handle(ctx context.Context, job Job) {
 		a.cancel = nil
 		a.mu.Unlock()
 	}()
-	cur := &Running{MR: mr.String(), Short: mr.Short(), Requester: job.Requester, Started: a.now()}
+	logPath := NewLogPath(a.LogDir, mr)
+	cur := &Running{MR: mr.String(), Short: mr.Short(), Requester: job.Requester, Started: a.now(), LogPath: logPath}
 	a.set(func(s *State) { s.Current = cur })
 	a.Notify.Notify("cross-review", fmt.Sprintf("Ревьюю %s, просит %s", mr.Short(), job.Requester))
-	res, err := Run(jctx, *p, mr, a.LogDir, ChildEnv(a.ShellPath))
+	res, err := Run(jctx, *p, mr, logPath, ChildEnv(a.ShellPath))
 	if err != nil {
 		res = Result{ExitCode: -1, Tail: err.Error()}
 	}
@@ -326,7 +327,7 @@ func (a *Agent) handle(ctx context.Context, job Job) {
 	if res.ExitCode == 0 {
 		a.Notify.Notify("cross-review", fmt.Sprintf("%s: ревью готово, +1 балл", mr.Short()))
 	} else {
-		a.Notify.Notify("cross-review", fmt.Sprintf("%s: ревью не вышло (код %d), лог в меню", mr.Short(), res.ExitCode))
+		a.Notify.Notify("cross-review", fmt.Sprintf("%s: ревью не вышло (код %d), лог — в окне клиента", mr.Short(), res.ExitCode))
 	}
 }
 

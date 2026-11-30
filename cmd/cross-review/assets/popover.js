@@ -148,8 +148,8 @@ $("request").addEventListener("submit", async (e) => {
 });
 $("unpause").onclick = () => act(() => call("Pause", 0));
 $("stop").onclick = () => act(() => call("StopCurrent"));
-$("log").onclick = () => call("OpenLastLog");
-$("last-log").onclick = () => call("OpenLastLog");
+$("log").onclick = () => call("OpenLog");
+$("last-log").onclick = () => call("OpenLog");
 $("settings").onclick = () => act(() => call("OpenSettings"));
 $("settings-err-open").onclick = () => act(() => call("OpenSettings"));
 $("update-open").onclick = () => call("OpenReleases");

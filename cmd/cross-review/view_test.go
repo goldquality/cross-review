@@ -83,6 +83,23 @@ func TestBuildViewTeamOnlyOnline(t *testing.T) {
 	}
 }
 
+func TestReviewLog(t *testing.T) {
+	cases := []struct {
+		st   client.State
+		want string
+	}{
+		{client.State{}, ""},
+		{client.State{LastLog: "/logs/old.log"}, "/logs/old.log"},
+		{client.State{LastLog: "/logs/old.log", Current: &client.Running{LogPath: "/logs/now.log"}}, "/logs/now.log"},
+		{client.State{LastLog: "/logs/old.log", Current: &client.Running{}}, ""}, // не лог прошлого ревью вместо текущего
+	}
+	for _, c := range cases {
+		if got := reviewLog(c.st); got != c.want {
+			t.Errorf("%+v: %q, а нужен %q", c.st, got, c.want)
+		}
+	}
+}
+
 func TestStateLine(t *testing.T) {
 	now := time.Now()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 15, 4, 0, 0, time.Local)

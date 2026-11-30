@@ -133,7 +133,7 @@ func TestRunDoesNotWaitForBackgroundChildren(t *testing.T) {
 	dir := t.TempDir()
 	p := Project{Repo: "gitlab.example.com/a/b", Workdir: dir, Command: []string{"/bin/sh", "-c", "sleep 3 & echo готово", "<LINK>"}}
 	start := time.Now()
-	res, err := Run(context.Background(), p, mr, filepath.Join(dir, "logs"), nil)
+	res, err := Run(context.Background(), p, mr, NewLogPath(filepath.Join(dir, "logs"), mr), nil)
 	if err != nil || res.ExitCode != 0 || time.Since(start) > 2*time.Second {
 		t.Fatal("ревью закончилось, фоновый потомок держит вывод — итог сразу и удачный:", res, err, time.Since(start))
 	}

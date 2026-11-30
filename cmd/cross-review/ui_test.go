@@ -11,7 +11,7 @@ import (
 // он должен быть намерением (без команд, путей и адресов) и попасть в этот список осознанно.
 func TestUIMethods(t *testing.T) {
 	want := []string{
-		"ClipboardMR", "HideWindow", "OpenLastLog", "OpenReleases", "OpenSettings", "PanelResize",
+		"ClipboardMR", "HideWindow", "OpenLog", "OpenReleases", "OpenSettings", "PanelResize",
 		"Pause", "Quit", "Request", "Requests", "SetAutostart", "StopCurrent", "ToastAction",
 		"ToastHover", "Toasts", "View",
 	}

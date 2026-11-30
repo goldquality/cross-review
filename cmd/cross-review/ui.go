@@ -63,9 +63,9 @@ func (u *UI) StopCurrent() {
 	}
 }
 
-// OpenLastLog открывает лог последнего ревью.
-func (u *UI) OpenLastLog() {
-	if p := u.d.agent.State().LastLog; p != "" {
+// OpenLog открывает лог идущего ревью, а если ревью не идёт — последнего.
+func (u *UI) OpenLog() {
+	if p := reviewLog(u.d.currentState()); p != "" {
 		openFile(p)
 	}
 }

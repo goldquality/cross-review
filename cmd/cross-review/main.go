@@ -326,7 +326,7 @@ func runOnce(ctx context.Context, dir string, store *client.Store, args []string
 		return fmt.Errorf("проекта %s нет в настройках", mr.Repo)
 	}
 	fmt.Printf("$ %s  (в %s)\n", client.FormatCommand(client.Substitute(p.Command, mr.String())), p.Workdir)
-	res, err := client.Run(ctx, *p, mr, filepath.Join(dir, "logs"), client.ChildEnv(client.LoginShellPath()))
+	res, err := client.Run(ctx, *p, mr, client.NewLogPath(filepath.Join(dir, "logs"), mr), client.ChildEnv(client.LoginShellPath()))
 	if err != nil {
 		return err
 	}

@@ -79,7 +79,7 @@ func (u *UI) OpenSettings() error {
 	return nil
 }
 
-// OpenReleases открывает страницу релизов.
+// OpenReleases открывает страницу последнего релиза: наверху — команды установки для каждой ОС.
 func (u *UI) OpenReleases() { openURL(client.ReleasesURL) }
 
 // SetAutostart включает или выключает запуск при входе в систему.

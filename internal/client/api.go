@@ -237,6 +237,19 @@ func (a *API) Give(ctx context.Context, to string, amount int) (Given, error) {
 	return out, err
 }
 
+// Closed — итог закрытия запроса: MR и сколько начатых ревью доработают.
+type Closed struct {
+	MRURL   string `json:"mr_url"`
+	Running int    `json:"running"`
+}
+
+// CloseRequest закрывает мой запрос по номеру.
+func (a *API) CloseRequest(ctx context.Context, id int64) (Closed, error) {
+	var out Closed
+	_, err := a.do(ctx, "POST", "/v1/requests/"+strconv.FormatInt(id, 10)+"/close", nil, &out)
+	return out, err
+}
+
 // MyRequests — мои последние запросы.
 func (a *API) MyRequests(ctx context.Context) ([]RequestInfo, error) {
 	var out []RequestInfo

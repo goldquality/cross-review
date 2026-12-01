@@ -150,7 +150,7 @@ func TestBuildViewProjects(t *testing.T) {
 }
 
 func TestRequestViews(t *testing.T) {
-	r := client.RequestInfo{MRURL: "https://gitlab.example.com/acme/shop/-/merge_requests/9", CreatedAt: time.Date(2026, 1, 2, 15, 4, 0, 0, time.Local).Unix(), Status: "open"}
+	r := client.RequestInfo{ID: 41, MRURL: "https://gitlab.example.com/acme/shop/-/merge_requests/9", CreatedAt: time.Date(2026, 1, 2, 15, 4, 0, 0, time.Local).Unix(), Status: "open"}
 	r.Jobs = append(r.Jobs, struct {
 		Reviewer string `json:"reviewer"`
 		Status   string `json:"status"`
@@ -160,7 +160,8 @@ func TestRequestViews(t *testing.T) {
 	}{"", "pending"})
 	bad := client.RequestInfo{MRURL: "javascript:<script>", Status: "done"}
 	got := requestViews([]client.RequestInfo{r, bad})
-	if got[0] != (RequestView{When: "02.01 15:04", Short: "shop!9", Status: "идёт", Open: true, Jobs: "‹b›аня‹/b›: ревьюит; ждёт ревьюера: ждёт"}) {
+	// Номер запроса — для кнопки «закрыть»: окно передаёт его брокеру, а тот закроет только мой запрос.
+	if got[0] != (RequestView{ID: 41, When: "02.01 15:04", Short: "shop!9", Status: "идёт", Open: true, Jobs: "‹b›аня‹/b›: ревьюит; ждёт ревьюера: ждёт"}) {
 		t.Errorf("%+v", got[0])
 	}
 	if strings.ContainsAny(got[1].Short, "<>") || got[1].Status != "закрыт" {

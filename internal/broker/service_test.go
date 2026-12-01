@@ -907,3 +907,120 @@ func TestPoints(t *testing.T) {
 		}
 	}
 }
+
+// Запрос, которому больше некого ждать, — как core!491: один отказался, второй сделал ревью, у
+// третьего не вышло, а замену взять некому. Автор закрывает его сам и сразу просит заново.
+func TestCloseRequest(t *testing.T) {
+	e := newEnv(t)
+	vasya, petya, masha, kolya := e.join("Вася"), e.join("Петя"), e.join("Маша"), e.join("Коля")
+	for _, m := range []Member{vasya, petya, masha, kolya} {
+		e.beat(m, repoKey)
+	}
+	r, err := e.s.CreateRequest(vasya, mr9)
+	if err != nil || len(r.Reviewers) != 2 {
+		t.Fatal(r, err)
+	}
+	// Задания у Пети и Маши: они первые в очереди, оба ещё не получали заданий.
+	jp, jm := e.take(petya), e.take(masha)
+	if jp == nil || jm == nil {
+		t.Fatal(jp, jm)
+	}
+	if err := e.s.Decline(petya, jp.ID); err != nil {
+		t.Fatal(err)
+	}
+	jk := e.take(kolya)
+	if jk == nil {
+		t.Fatal("после отказа задание уходит Коле")
+	}
+	if err := e.s.Result(kolya, jk.ID, 0, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.s.Result(masha, jm.ID, 1, ""); err != nil {
+		t.Fatal(err)
+	}
+	reqs, _ := e.s.MyRequests(vasya)
+	if reqs[0].Status != "open" || reqs[0].Jobs[len(reqs[0].Jobs)-1].Status != "pending" {
+		t.Fatal("замена ждёт, хотя взять её некому:", reqs[0])
+	}
+	// Автору подсказывают закрыть запрос, другому участнику — нет: запрос не его.
+	if _, err := e.s.CreateRequest(vasya, mr9); !isUserErr(err) || !strings.Contains(err.Error(), "закрой запрос в «Моих запросах»") {
+		t.Fatal(err)
+	}
+	if _, err := e.s.CreateRequest(petya, mr9); !isUserErr(err) || strings.Contains(err.Error(), "закрой") {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		m  Member
+		id int64
+	}{{petya, r.ID}, {vasya, r.ID + 100}} {
+		if _, err := e.s.CloseRequest(c.m, c.id); !isUserErr(err) {
+			t.Fatalf("%s закрывает запрос %d: %v", c.m.Name, c.id, err)
+		}
+	}
+	c, err := e.s.CloseRequest(vasya, r.ID)
+	if err != nil || c.MRURL != mr9 || c.Running != 0 {
+		t.Fatal(c, err)
+	}
+	reqs, _ = e.s.MyRequests(vasya)
+	if reqs[0].Status != "done" || reqs[0].Jobs[len(reqs[0].Jobs)-1].Status != "expired" {
+		t.Fatal("запрос закрыт, ожидание отменено:", reqs[0])
+	}
+	if _, err := e.s.CloseRequest(vasya, r.ID); !isUserErr(err) || !strings.Contains(err.Error(), "уже закрыт") {
+		t.Fatal(err)
+	}
+	if _, err := e.s.CreateRequest(vasya, mr9); err != nil {
+		t.Fatal("после закрытия MR можно попросить заново:", err)
+	}
+	if e.balance(vasya) != 0 {
+		t.Fatal("закрытие балл не возвращает, новый запрос стоит балл:", e.balance(vasya))
+	}
+}
+
+// Начатые ревью закрытого запроса дорабатывают и засчитываются, но замену себе не ищут.
+func TestCloseRequestKeepsRunningReviews(t *testing.T) {
+	e := newEnv(t)
+	vasya := e.join("Вася")
+	team := []Member{e.join("Петя"), e.join("Маша"), e.join("Коля"), e.join("Даша"), e.join("Женя")}
+	e.beat(vasya, repoKey)
+	for _, m := range team {
+		e.beat(m, repoKey)
+	}
+	r, err := e.s.CreateRequest(vasya, mr9)
+	if err != nil || len(r.Reviewers) != 3 {
+		t.Fatal(r, err)
+	}
+	petya, masha, kolya := team[0], team[1], team[2]
+	jp, jm, jk := e.take(petya), e.take(masha), e.take(kolya)
+	c, err := e.s.CloseRequest(vasya, r.ID)
+	if err != nil || c.Running != 3 {
+		t.Fatal(c, err)
+	}
+	// Начатые ревью идут, а MR уже можно попросить снова: задание получит свободный.
+	r2, err := e.s.CreateRequest(vasya, mr9)
+	if err != nil || len(r2.Reviewers) != 1 || r2.Reviewers[0] != "Даша" {
+		t.Fatal(r2, err)
+	}
+	if err := e.s.Result(petya, jp.ID, 0, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.s.Result(masha, jm.ID, 1, "boom"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.s.Decline(kolya, jk.ID); err != nil {
+		t.Fatal(err)
+	}
+	if e.balance(petya) != 3 {
+		t.Fatal("ревью закрытого запроса засчитывается:", e.balance(petya))
+	}
+	reqs, _ := e.s.MyRequests(vasya)
+	old := reqs[1]
+	if old.ID != r.ID || old.Status != "done" || len(old.Jobs) != 3 {
+		t.Fatal("замены закрытому запросу не ищутся:", old)
+	}
+	if text := events(e.beat(vasya, repoKey)); strings.Contains(text, "ищу замену") || !strings.Contains(text, "Петя закончил ревью") {
+		t.Fatal(text)
+	}
+	if j := e.take(team[4]); j != nil {
+		t.Fatal("Жене задание по закрытому запросу не приходит:", j)
+	}
+}

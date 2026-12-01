@@ -112,6 +112,9 @@ function message(cls, s) {
   return el("li", "small " + cls, s);
 }
 
+let requests = [];
+let closeAsk = 0; // номер запроса, о закрытии которого спрашиваем
+
 async function loadRequests() {
   const list = $("requests");
   if (!view || !view.Configured) {
@@ -120,23 +123,67 @@ async function loadRequests() {
   }
   if (!list.children.length) fill(list, [message("muted", "Загружаю…")]);
   try {
-    const reqs = await call("Requests");
-    if (!reqs || !reqs.length) {
-      fill(list, [message("muted", "Запросов не было")]);
-      return;
-    }
-    fill(list, reqs.map((r) => {
-      const li = el("li", "request");
-      const left = el("div", "stack");
-      left.append(el("span", "mono strong", r.Short), el("span", "small muted", r.Jobs));
-      const right = el("div", "stack end");
-      right.append(el("span", "chip" + (r.Open ? " open" : ""), r.Status), el("span", "tiny muted num", r.When));
-      li.append(left, right);
-      return li;
-    }));
+    requests = (await call("Requests")) || [];
+    renderRequests();
   } catch (err) {
     fill(list, [message("err", errorText(err))]);
   }
+}
+
+// renderRequests — «Мои запросы». У идущего — «закрыть»: запрос может ждать замену, которую некому
+// взять, а пока он идёт, MR заново не попросить.
+function renderRequests() {
+  const list = $("requests");
+  if (!requests.length) {
+    fill(list, [message("muted", "Запросов не было")]);
+    return;
+  }
+  const items = [];
+  for (const r of requests) {
+    const li = el("li", "request");
+    const left = el("div", "stack");
+    left.append(el("span", "mono strong", r.Short), el("span", "small muted", r.Jobs));
+    const top = el("span", "chips");
+    if (r.Open) {
+      const b = el("button", "tag", "закрыть");
+      b.title = "Отменить ожидание ревьюера и попросить заново";
+      b.onclick = () => { closeAsk = r.ID; renderRequests(); };
+      top.append(b);
+    }
+    top.append(el("span", "chip" + (r.Open ? " open" : ""), r.Status));
+    const right = el("div", "stack end");
+    right.append(top, el("span", "tiny muted num", r.When));
+    li.append(left, right);
+    items.push(li);
+    if (r.Open && r.ID === closeAsk) items.push(closeConfirm(r));
+  }
+  fill(list, items);
+}
+
+// Закрытие не отменить, а новый запрос стоит балл, поэтому сначала вопрос.
+function closeConfirm(r) {
+  const li = el("li", "confirm row");
+  const yes = el("button", "primary", "Закрыть");
+  const no = el("button", null, "Отмена");
+  no.onclick = () => { closeAsk = 0; renderRequests(); };
+  yes.onclick = async () => {
+    closeAsk = 0;
+    const out = $("request-result");
+    out.className = "small muted";
+    out.textContent = "Закрываю…";
+    try {
+      out.textContent = await call("CloseRequest", r.ID);
+    } catch (err) {
+      out.className = "small err";
+      out.textContent = errorText(err);
+    }
+    loadRequests();
+    refresh();
+  };
+  const buttons = el("span", "buttons");
+  buttons.append(yes, no);
+  li.append(el("span", "small", `Закрыть запрос по ${r.Short}? Ожидание ревьюера отменится, начатые ревью доработают. Балл не вернётся.`), buttons);
+  return li;
 }
 
 // act — действие кнопки: ошибку показать под строкой состояния, окно обновить.

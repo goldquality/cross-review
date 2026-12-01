@@ -91,8 +91,8 @@ func selftestState() client.State {
 
 // selftestRequests — «Мои запросы»: один идёт, один закрыт.
 func selftestRequests() []client.RequestInfo {
-	open := client.RequestInfo{MRURL: "https://gitlab.example.com/acme/shop/-/merge_requests/43", CreatedAt: time.Now().Add(-time.Hour).Unix(), Status: "open"}
-	done := client.RequestInfo{MRURL: "https://gitlab.example.com/acme/shop/-/merge_requests/41", CreatedAt: time.Now().Add(-5 * time.Hour).Unix(), Status: "done"}
+	open := client.RequestInfo{ID: 2, MRURL: "https://gitlab.example.com/acme/shop/-/merge_requests/43", CreatedAt: time.Now().Add(-time.Hour).Unix(), Status: "open"}
+	done := client.RequestInfo{ID: 1, MRURL: "https://gitlab.example.com/acme/shop/-/merge_requests/41", CreatedAt: time.Now().Add(-5 * time.Hour).Unix(), Status: "done"}
 	open.Jobs = append(open.Jobs, struct {
 		Reviewer string `json:"reviewer"`
 		Status   string `json:"status"`

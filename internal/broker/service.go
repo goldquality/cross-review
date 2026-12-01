@@ -551,12 +551,14 @@ func (s *Service) CreateRequest(m Member, mrURL string) (Requested, error) {
 	if mine >= MaxOpenRequests {
 		return Requested{}, userErr("у тебя уже %d запросов в работе: дождись, пока какой-то закончится", mine)
 	}
-	var open int
-	if err := tx.QueryRow(`SELECT count(*) FROM requests WHERE mr_url = ? AND status = 'open'`, mr.String()).Scan(&open); err != nil {
-		return Requested{}, err
-	}
-	if open > 0 {
+	var openBy int64
+	switch err := tx.QueryRow(`SELECT requester_id FROM requests WHERE mr_url = ? AND status = 'open' LIMIT 1`, mr.String()).Scan(&openBy); {
+	case err == nil && openBy == m.ID:
+		return Requested{}, userErr("по %s уже идёт ревью: дождись его конца или закрой запрос в «Моих запросах»", mr.Short())
+	case err == nil:
 		return Requested{}, userErr("по %s уже идёт ревью, дождись его конца", mr.Short())
+	case !errors.Is(err, sql.ErrNoRows):
+		return Requested{}, err
 	}
 	bal, err := balance(tx, m.ID)
 	if err != nil {
@@ -730,6 +732,12 @@ func requestMR(q querier, reqID int64) (mrurl.MR, error) {
 	return mrurl.ParseMR(u)
 }
 
+func requestOpen(q querier, reqID int64) (bool, error) {
+	var status string
+	err := q.QueryRow(`SELECT status FROM requests WHERE id = ?`, reqID).Scan(&status)
+	return status == "open", err
+}
+
 func addEvent(tx *sql.Tx, memberID, at int64, text string) error {
 	_, err := tx.Exec(`INSERT INTO events(member_id, at, text) VALUES(?,?,?)`, memberID, at, text)
 	return err
@@ -855,7 +863,8 @@ func (s *Service) Accept(m Member, jobID int64) error {
 }
 
 // Decline — участник отказался. Задание уходит следующему подходящему; отказ не тратит замену на
-// случай неудачи, а по кругу не ходит: кто уже был в запросе, его снова не получит.
+// случай неудачи, а по кругу не ходит: кто уже был в запросе, его снова не получит. Запрос, который
+// автор закрыл, замену не ищет.
 func (s *Service) Decline(m Member, jobID int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -872,18 +881,26 @@ func (s *Service) Decline(m Member, jobID int64) error {
 	if _, err := tx.Exec(`UPDATE jobs SET status = 'declined', finished_at = ? WHERE id = ?`, now, jobID); err != nil {
 		return err
 	}
-	r := 0
-	if replacement {
-		r = 1
-	}
-	if _, err := tx.Exec(`INSERT INTO jobs(request_id, status, replacement, created_at) VALUES(?, 'pending', ?, ?)`, reqID, r, now); err != nil {
-		return err
-	}
 	mr, err := requestMR(tx, reqID)
 	if err != nil {
 		return err
 	}
-	if err := addEvent(tx, requester, now, fmt.Sprintf("%s: %s отказался, ищу замену", mr.Short(), m.Name)); err != nil {
+	text := fmt.Sprintf("%s: %s отказался", mr.Short(), m.Name)
+	open, err := requestOpen(tx, reqID)
+	if err != nil {
+		return err
+	}
+	if open {
+		r := 0
+		if replacement {
+			r = 1
+		}
+		if _, err := tx.Exec(`INSERT INTO jobs(request_id, status, replacement, created_at) VALUES(?, 'pending', ?, ?)`, reqID, r, now); err != nil {
+			return err
+		}
+		text += ", ищу замену"
+	}
+	if err := addEvent(tx, requester, now, text); err != nil {
 		return err
 	}
 	if err := s.assignPending(tx); err != nil {
@@ -948,10 +965,10 @@ func (s *Service) Result(m Member, jobID int64, exitCode int, errTail string) er
 }
 
 // failJobs закрывает задания неудачей. Задание, которое ещё не заменяли, один раз уходит
-// следующему подходящему.
+// следующему подходящему — если запрос ещё открыт.
 func (s *Service) failJobs(tx *sql.Tx, where string, args []any, reason string) error {
 	rows, err := tx.Query(`
-		SELECT j.id, j.request_id, j.replacement, r.requester_id, coalesce(m.name, '') FROM jobs j
+		SELECT j.id, j.request_id, j.replacement, r.requester_id, coalesce(m.name, ''), r.status = 'open' FROM jobs j
 		JOIN requests r ON r.id = j.request_id LEFT JOIN members m ON m.id = j.member_id
 		WHERE j.status IN ('assigned', 'running') AND `+where, args...)
 	if err != nil {
@@ -959,13 +976,13 @@ func (s *Service) failJobs(tx *sql.Tx, where string, args []any, reason string) 
 	}
 	type failed struct {
 		id, req, requester int64
-		replacement        bool
+		replacement, open  bool
 		name               string
 	}
 	var list []failed
 	for rows.Next() {
 		var f failed
-		if err := rows.Scan(&f.id, &f.req, &f.replacement, &f.requester, &f.name); err != nil {
+		if err := rows.Scan(&f.id, &f.req, &f.replacement, &f.requester, &f.name, &f.open); err != nil {
 			rows.Close()
 			return err
 		}
@@ -982,7 +999,7 @@ func (s *Service) failJobs(tx *sql.Tx, where string, args []any, reason string) 
 			return err
 		}
 		text := fmt.Sprintf("%s: у %s ревью не вышло (%s)", mr.Short(), f.name, reason)
-		if !f.replacement {
+		if !f.replacement && f.open {
 			if _, err := tx.Exec(`INSERT INTO jobs(request_id, status, replacement, created_at) VALUES(?, 'pending', 1, ?)`, f.req, now); err != nil {
 				return err
 			}
@@ -1101,6 +1118,50 @@ func (s *Service) RunTicker(ctx context.Context, every time.Duration, logf func(
 			}
 		}
 	}
+}
+
+// Closed — итог закрытия запроса: MR и сколько начатых ревью доработают.
+type Closed struct {
+	MRURL   string `json:"mr_url"`
+	Running int    `json:"running"`
+}
+
+// CloseRequest — автор закрывает свой запрос, например когда замену упавшему ревью взять некому.
+// Ожидание ревьюера отменяется; начатые ревью дорабатывают и засчитываются, но замену себе не ищут.
+// MR можно сразу попросить заново. Балл за запрос не возвращается: ревью могли уже сделать.
+func (s *Service) CloseRequest(m Member, id int64) (Closed, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Closed{}, err
+	}
+	defer tx.Rollback()
+	var (
+		out       Closed
+		requester int64
+		status    string
+	)
+	err = tx.QueryRow(`SELECT requester_id, status, mr_url FROM requests WHERE id = ?`, id).Scan(&requester, &status, &out.MRURL)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && requester != m.ID {
+		return Closed{}, userErr("запрос %d не твой", id)
+	}
+	if err != nil {
+		return Closed{}, err
+	}
+	if status != "open" {
+		return Closed{}, userErr("запрос уже закрыт")
+	}
+	if _, err := tx.Exec(`UPDATE jobs SET status = 'expired', finished_at = ? WHERE request_id = ? AND status = 'pending'`, s.now(), id); err != nil {
+		return Closed{}, err
+	}
+	if err := tx.QueryRow(`SELECT count(*) FROM jobs WHERE request_id = ? AND status IN ('assigned', 'running')`, id).Scan(&out.Running); err != nil {
+		return Closed{}, err
+	}
+	if _, err := tx.Exec(`UPDATE requests SET status = 'done' WHERE id = ?`, id); err != nil {
+		return Closed{}, err
+	}
+	return out, tx.Commit()
 }
 
 // RequestInfo — запрос участника со статусами заданий.

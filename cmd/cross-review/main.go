@@ -31,6 +31,7 @@ const usage = `cross-review — кросс-ревью MR силами коман
   cross-review projects                проекты из настроек
   cross-review request <ссылка на MR>  попросить ревью (−1 балл)
   cross-review requests                мои запросы
+  cross-review close <ссылка на MR>    закрыть свой запрос: ожидание ревьюера отменится
   cross-review give <имя> <баллы>      передать баллы участнику; себе остаётся не меньше 2
   cross-review pause <1|3|6|12|24|off> пауза в часах
   cross-review status
@@ -80,6 +81,8 @@ func run(args []string) error {
 		return request(ctx, store, rest)
 	case "requests":
 		return requests(ctx, store)
+	case "close":
+		return closeRequest(ctx, store, rest)
 	case "give":
 		return give(ctx, store, rest)
 	case "pause":
@@ -220,6 +223,19 @@ func request(ctx context.Context, store *client.Store, args []string) error {
 		return err
 	}
 	fmt.Println(client.DescribeRequest(mr, r))
+	return nil
+}
+
+func closeRequest(ctx context.Context, store *client.Store, args []string) error {
+	if len(args) != 1 {
+		return errors.New("cross-review close <ссылка на MR>")
+	}
+	a := &client.Agent{Store: store, Notify: printNotifier{}, Version: version}
+	c, err := a.CloseRequestFor(ctx, args[0])
+	if err != nil {
+		return errors.New(client.Clean(err.Error())) // текст отказа — от брокера
+	}
+	fmt.Println(client.Clean(client.DescribeClose(c)))
 	return nil
 }
 

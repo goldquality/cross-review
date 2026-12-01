@@ -60,6 +60,18 @@ func (u *UI) Give(to string, amount int) (string, error) {
 	return client.Clean(client.DescribeGive(g, amount)), nil
 }
 
+// CloseRequest закрывает мой запрос из «Моих запросов»: ожидание ревьюера отменяется, начатые ревью
+// дорабатывают. Брокер закроет только запрос того, чей это ключ.
+func (u *UI) CloseRequest(id int64) (string, error) {
+	ctx, cancel := context.WithTimeout(u.d.ctx, 30*time.Second)
+	defer cancel()
+	c, err := u.d.agent.CloseRequest(ctx, id)
+	if err != nil {
+		return "", errors.New(client.Clean(err.Error()))
+	}
+	return client.Clean(client.DescribeClose(c)), nil
+}
+
 // Pause ставит паузу на hours часов из PauseHours; 0 снимает её.
 func (u *UI) Pause(hours int) error {
 	if hours != 0 && !slices.Contains(PauseHours, hours) {

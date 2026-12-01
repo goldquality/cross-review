@@ -44,6 +44,7 @@ func (s *Service) Handler(logger *log.Logger, proxies []netip.Prefix) http.Handl
 	mux.HandleFunc("POST /v1/jobs/{id}/result", h.auth(h.result))
 	mux.HandleFunc("POST /v1/requests", h.auth(h.createRequest))
 	mux.HandleFunc("GET /v1/requests", h.auth(h.myRequests))
+	mux.HandleFunc("POST /v1/requests/{id}/close", h.auth(h.closeRequest))
 	mux.HandleFunc("GET /v1/me", h.auth(h.me))
 	mux.HandleFunc("POST /v1/transfers", h.auth(h.give))
 	return mux
@@ -211,6 +212,21 @@ func (h *api) myRequests(w http.ResponseWriter, r *http.Request, m Member) {
 		h.fail(w, err)
 		return
 	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *api) closeRequest(w http.ResponseWriter, r *http.Request, m Member) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "номер запроса — число")
+		return
+	}
+	out, err := h.s.CloseRequest(m, id)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	h.log.Printf("request %d: %s закрыл, начатых ревью %d", id, m.Name, out.Running)
 	writeJSON(w, http.StatusOK, out)
 }
 

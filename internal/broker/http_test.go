@@ -266,3 +266,23 @@ func TestHTTPGive(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestHTTPCloseRequest(t *testing.T) {
+	e := newEnv(t)
+	srv := httptest.NewServer(e.s.Handler(log.New(io.Discard, "", 0), nil))
+	defer srv.Close()
+	vasya, petya := e.joinKey("Вася"), e.joinKey("Петя")
+	call(t, srv, "POST", "/v1/heartbeat", vasya.Key, map[string]any{"repos": []string{repoKey}})
+	_, req := call(t, srv, "POST", "/v1/requests", vasya.Key, map[string]any{"mr_url": mr9})
+	path := "/v1/requests/" + itoa(int(req["id"].(float64))) + "/close"
+	if code, out := call(t, srv, "POST", path, petya.Key, nil); code != http.StatusUnprocessableEntity || out["error"] == nil {
+		t.Fatal("чужой запрос не закрыть:", code, out)
+	}
+	if code, _ := call(t, srv, "POST", "/v1/requests/x/close", vasya.Key, nil); code != http.StatusBadRequest {
+		t.Fatal("номер запроса — число:", code)
+	}
+	code, out := call(t, srv, "POST", path, vasya.Key, nil)
+	if code != 200 || out["mr_url"] != mr9 || out["running"].(float64) != 0 {
+		t.Fatal(code, out)
+	}
+}

@@ -190,6 +190,7 @@ Windows — `$env:CROSS_REVIEW_VERSION='v0.1.4'`.
 ```yaml
 broker: https://review.example.com
 invite: inv_…              # личное приглашение; нужно только при первом подключении
+language: ru               # en или ru; без строки — как выбрано в окне, по умолчанию en
 
 # команда и папка запуска для всех проектов, у которых не указаны свои
 command: ./dev review <LINK>

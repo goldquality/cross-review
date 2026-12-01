@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/goldquality/cross-review/internal/i18n"
 	"github.com/goldquality/cross-review/internal/mrurl"
 )
 
@@ -66,7 +67,7 @@ func Run(ctx context.Context, p Project, mr mrurl.MR, logPath string, env []stri
 	}
 	defer logFile.Close()
 	pruneLogs(logDir)
-	fmt.Fprintf(logFile, "$ %s\n(папка %s)\n\n", FormatCommand(argv), p.Workdir)
+	fmt.Fprintf(logFile, i18n.Tr("$ %s\n(папка %s)\n\n"), FormatCommand(argv), p.Workdir)
 
 	ctx, cancel := context.WithTimeout(ctx, RunTimeout)
 	defer cancel()
@@ -82,7 +83,7 @@ func Run(ctx context.Context, p Project, mr mrurl.MR, logPath string, env []stri
 	setProcessGroup(cmd)
 	start := time.Now()
 	if err := cmd.Start(); err != nil {
-		fmt.Fprintf(logFile, "не запустилось: %v\n", err)
+		fmt.Fprintf(logFile, i18n.Tr("не запустилось: %v\n"), err)
 		return Result{ExitCode: -1, Tail: "не запустилось: " + err.Error(), LogPath: logPath}, nil
 	}
 	done := make(chan error, 1)
@@ -112,10 +113,10 @@ func Run(ctx context.Context, p Project, mr mrurl.MR, logPath string, env []stri
 		case errors.Is(waitErr, exec.ErrWaitDelay) && cmd.ProcessState != nil:
 			// Команда вышла сама, вывод держит её фоновый потомок: итог — код команды.
 			res.ExitCode = cmd.ProcessState.ExitCode()
-			fmt.Fprintf(logFile, "\n(фоновые процессы команды не закрыли вывод за %s — не жду их)\n", outputGrace)
+			fmt.Fprintf(logFile, i18n.Tr("\n(фоновые процессы команды не закрыли вывод за %s — не жду их)\n"), outputGrace)
 		}
 	}
-	fmt.Fprintf(logFile, "\nкод выхода %d за %s\n", res.ExitCode, res.Duration.Round(time.Second))
+	fmt.Fprintf(logFile, i18n.Tr("\nкод выхода %d за %s\n"), res.ExitCode, res.Duration.Round(time.Second))
 	return res, nil
 }
 

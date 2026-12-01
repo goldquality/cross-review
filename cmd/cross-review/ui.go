@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/goldquality/cross-review/internal/client"
+	"github.com/goldquality/cross-review/internal/i18n"
 )
 
 // UI — методы, которые зовут страницы окна и панели тостов. Каждый экспортированный метод доступен
@@ -21,7 +22,10 @@ type UI struct{ d *desktop }
 // View — состояние для окна у трея.
 func (u *UI) View() View {
 	u.d.toasts.count("View")
-	return buildView(u.d.currentState(), u.d.store.Get().Projects, autostartInstalled())
+	c := u.d.store.Get()
+	v := buildView(u.d.currentState(), c.Projects, autostartInstalled())
+	v.Language, v.LanguageSet = c.Language, c.LanguageSet
+	return v
 }
 
 // Requests — «Мои запросы» с брокера.
@@ -72,6 +76,15 @@ func (u *UI) CloseRequest(id int64) (string, error) {
 	return client.Clean(client.DescribeClose(c)), nil
 }
 
+// Tr — английский текст для русских строк страницы, пока не выбран русский.
+func (u *UI) Tr(texts []string) []string {
+	out := make([]string, len(texts))
+	for i, s := range texts {
+		out[i] = i18n.Tr(s)
+	}
+	return out
+}
+
 // Pause ставит паузу на hours часов из PauseHours; 0 снимает её.
 func (u *UI) Pause(hours int) error {
 	if hours != 0 && !slices.Contains(PauseHours, hours) {
@@ -112,6 +125,20 @@ func (u *UI) SetAutostart(on bool) error {
 		return install()
 	}
 	return uninstall()
+}
+
+// SetLanguage выбирает язык окна: русский или английский.
+func (u *UI) SetLanguage(ru bool) error {
+	lang := "en"
+	if ru {
+		lang = "ru"
+	}
+	if err := u.d.store.SetLanguage(lang); err != nil {
+		return err
+	}
+	u.d.store.Get()
+	u.d.setMenu()
+	return nil
 }
 
 // HideWindow прячет окно у трея.

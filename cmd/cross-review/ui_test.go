@@ -12,8 +12,8 @@ import (
 func TestUIMethods(t *testing.T) {
 	want := []string{
 		"ClipboardMR", "CloseRequest", "Give", "HideWindow", "OpenLog", "OpenReleases", "OpenSettings", "PanelResize",
-		"Pause", "Quit", "Request", "Requests", "SetAutostart", "StopCurrent", "ToastAction",
-		"ToastHover", "Toasts", "View",
+		"Pause", "Quit", "Request", "Requests", "SetAutostart", "SetLanguage", "StopCurrent", "ToastAction",
+		"ToastHover", "Toasts", "Tr", "View",
 	}
 	typ := reflect.TypeOf(&UI{})
 	var got []string

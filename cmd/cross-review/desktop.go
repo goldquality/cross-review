@@ -16,6 +16,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"github.com/goldquality/cross-review/internal/client"
+	"github.com/goldquality/cross-review/internal/i18n"
 	"github.com/goldquality/cross-review/internal/mrurl"
 )
 
@@ -136,15 +137,20 @@ func newDesktop(dir string, store *client.Store, singleInstance bool) *desktop {
 	d.tray = d.app.SystemTray.New()
 	d.setIcon(stateOffline)
 	d.tray.SetTooltip(appTitle)
-	menu := d.app.Menu.New()
-	menu.Add("Открыть").OnClick(func(*application.Context) { d.showWindow() })
-	menu.Add("Попросить ревью MR из буфера").OnClick(func(*application.Context) { go d.requestFromClipboard() })
-	menu.AddSeparator()
-	menu.Add("Выход").OnClick(func(*application.Context) { d.quit() })
-	d.tray.SetMenu(menu)
+	d.setMenu()
 	// Левый клик — окно у иконки, правый — меню.
 	d.tray.AttachWindow(d.popover).WindowOffset(6)
 	return d
+}
+
+// setMenu ставит меню трея на текущем языке.
+func (d *desktop) setMenu() {
+	menu := d.app.Menu.New()
+	menu.Add(i18n.Tr("Открыть")).OnClick(func(*application.Context) { d.showWindow() })
+	menu.Add(i18n.Tr("Попросить ревью MR из буфера")).OnClick(func(*application.Context) { go d.requestFromClipboard() })
+	menu.AddSeparator()
+	menu.Add(i18n.Tr("Выход")).OnClick(func(*application.Context) { d.quit() })
+	d.tray.SetMenu(menu)
 }
 
 // instanceID — один трей на папку клиента: с CROSS_REVIEW_HOME на машине живут два клиента.
@@ -213,7 +219,7 @@ func (d *desktop) refresh() {
 	newErr := st.SettingsErr != d.shownErr
 	d.shownErr = st.SettingsErr
 	d.mu.Unlock()
-	d.tray.SetTooltip(appTitle + ": " + shorten(statusLine(st), 100))
+	d.tray.SetTooltip(appTitle + ": " + i18n.Tr(shorten(statusLine(st), 100)))
 	// Об ошибке в файле — тостом один раз: пока её не исправят, действуют прежние настройки.
 	if newErr && st.SettingsErr != "" {
 		d.Notify(appTitle, "Ошибка в настройках: "+st.SettingsErr)

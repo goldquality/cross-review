@@ -219,7 +219,7 @@ func TestRunPassesLinkAsOneArgument(t *testing.T) {
 		t.Fatal(res.Tail)
 	}
 	log, _ := os.ReadFile(res.LogPath)
-	if !strings.Contains(string(log), "код выхода 7") {
+	if !strings.Contains(string(log), "exit code 7") {
 		t.Fatal(string(log))
 	}
 	other, _ := mrurl.ParseMR("https://gitlab.example.com/acme/other/-/merge_requests/1")

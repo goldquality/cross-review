@@ -35,6 +35,8 @@ type View struct {
 	SettingsErr string
 	LastLog     bool // есть лог последнего ревью
 	Autostart   bool
+	Language    string // en или ru
+	LanguageSet bool   // задан в файле настроек: в окне не меняется
 	PauseHours  []int
 	GiveMax     int      // сколько баллов можно передать: всё сверх GiveKeep
 	GiveKeep    int      // сколько баллов остаётся после передачи

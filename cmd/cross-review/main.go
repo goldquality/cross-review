@@ -19,6 +19,7 @@ import (
 	"github.com/gofrs/flock"
 
 	"github.com/goldquality/cross-review/internal/client"
+	"github.com/goldquality/cross-review/internal/i18n"
 	"github.com/goldquality/cross-review/internal/mrurl"
 )
 
@@ -43,11 +44,18 @@ const usage = `cross-review — кросс-ревью MR силами коман
 
 func main() {
 	attachConsole()
-	if err := run(os.Args[1:]); err != nil {
+	err := run(os.Args[1:])
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "ошибка:", err)
+	}
+	flushConsole()
+	if err != nil {
 		os.Exit(1)
 	}
 }
+
+// flushConsole дописывает переведённый вывод консоли; зовут перед каждым os.Exit.
+var flushConsole = func() {}
 
 func run(args []string) error {
 	dir, err := client.Dir()
@@ -62,6 +70,8 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	store.Get() // язык из настроек
+	flushConsole = i18n.Console()
 	if len(args) == 0 {
 		return runTray(dir, store)
 	}
@@ -206,7 +216,7 @@ func projects(store *client.Store) error {
 		return nil
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(w, "РЕПО\tПАПКА ЗАПУСКА\tКОМАНДА")
+	fmt.Fprintln(w, i18n.Tr("РЕПО\tПАПКА ЗАПУСКА\tКОМАНДА"))
 	for _, p := range c.Projects {
 		fmt.Fprintf(w, "%s\t%s\t%s\n", p.Repo, p.Workdir, client.FormatCommand(p.Command))
 	}
@@ -368,6 +378,7 @@ func runOnce(ctx context.Context, dir string, store *client.Store, args []string
 	}
 	fmt.Printf("Код выхода %d за %s. Лог: %s\n", res.ExitCode, res.Duration.Round(time.Second), res.LogPath)
 	if res.ExitCode != 0 {
+		flushConsole()
 		os.Exit(res.ExitCode)
 	}
 	return nil

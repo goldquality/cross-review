@@ -17,6 +17,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/goldquality/cross-review/internal/i18n"
 	"github.com/goldquality/cross-review/internal/mrurl"
 )
 
@@ -35,6 +36,7 @@ type Settings struct {
 	Broker   string
 	Invite   string
 	Name     string
+	Language string // en или ru; пусто — как выбрано в окне, по умолчанию en
 	Projects []Project
 }
 
@@ -46,6 +48,7 @@ type Config struct {
 	Rev         int    // растёт при каждом успешном перечитывании настроек
 	Key         string // личный ключ брокера из настроек; пусто — ещё не подключён
 	PausedUntil int64
+	LanguageSet bool // язык задан в файле настроек, а не в окне
 }
 
 // state — то, что клиент пишет сам. Файл настроек пишет только человек.
@@ -54,6 +57,7 @@ type state struct {
 	Key         string `json:"key"`
 	Name        string `json:"name"` // имя, под которым брокер знает участника
 	PausedUntil int64  `json:"paused_until"`
+	Language    string `json:"language,omitempty"` // выбран в окне
 }
 
 // Dir — папка клиента: состояние, логи, замок. CROSS_REVIEW_HOME переопределяет её (два клиента на
@@ -92,6 +96,7 @@ type fileSettings struct {
 	Broker   string        `yaml:"broker"`
 	Invite   string        `yaml:"invite"`
 	Name     string        `yaml:"name"`
+	Language string        `yaml:"language"`
 	Command  string        `yaml:"command"`
 	Workdir  string        `yaml:"workdir"`
 	Projects []fileProject `yaml:"projects"`
@@ -116,6 +121,9 @@ func ParseSettings(b []byte) (Settings, error) {
 	}
 	s.Invite = strings.TrimSpace(f.Invite)
 	s.Name = strings.TrimSpace(f.Name) // для показа до подключения; имя у брокера задаёт приглашение
+	if s.Language = strings.TrimSpace(f.Language); s.Language != "" && s.Language != "en" && s.Language != "ru" {
+		return Settings{}, errors.New("language: en или ru")
+	}
 	if len(f.Projects) == 0 {
 		return Settings{}, errors.New("projects: нет ни одного репо")
 	}
@@ -281,6 +289,10 @@ func (s *Store) Get() Config {
 	s.reloadState()
 	c := Config{Settings: s.set, Path: s.path, Err: s.setErr, Rev: s.rev, PausedUntil: s.st.PausedUntil}
 	c.Projects = append([]Project(nil), s.set.Projects...)
+	if c.LanguageSet = c.Language != ""; !c.LanguageSet {
+		c.Language = s.st.Language
+	}
+	i18n.Set(c.Language)
 	if c.Broker != "" && s.st.Broker == c.Broker {
 		c.Key = s.st.Key
 		if s.st.Name != "" {
@@ -317,6 +329,11 @@ func (s *Store) updateState(fn func(*state)) error {
 	return nil
 }
 
+// SetLanguage запоминает язык, выбранный в окне; язык из файла настроек главнее.
+func (s *Store) SetLanguage(lang string) error {
+	return s.updateState(func(st *state) { st.Language = lang })
+}
+
 // EnsureSettings создаёт файл настроек из шаблона, если его нет. created — файл только что создан.
 func (s *Store) EnsureSettings() (created bool, err error) {
 	f, err := os.OpenFile(s.path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
@@ -327,7 +344,7 @@ func (s *Store) EnsureSettings() (created bool, err error) {
 		return false, err
 	}
 	defer f.Close()
-	_, err = f.WriteString(SettingsTemplate)
+	_, err = f.WriteString(i18n.Tr(SettingsTemplate))
 	return err == nil, err
 }
 
@@ -335,6 +352,9 @@ func (s *Store) EnsureSettings() (created bool, err error) {
 // администратор брокера.
 const SettingsTemplate = `# Настройки cross-review. Клиент перечитывает файл сам после сохранения.
 # Готовый файл для команды обычно присылает администратор брокера: остаётся вписать имя.
+
+# Язык окна и уведомлений: en или ru. Не указан — как выбрано в окне, по умолчанию en.
+# language: ru
 
 # Адрес брокера и твоё личное приглашение от его администратора. Приглашение одноразовое и
 # нужно только при первом подключении: клиент обменяет его на ключ. Имя в команде задаёт оно же.

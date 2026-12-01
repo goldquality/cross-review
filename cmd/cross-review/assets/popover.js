@@ -72,6 +72,8 @@ function render(v) {
     return li;
   }) : [el("li", "small muted", "Проектов нет: впиши их в файл настроек")]);
   $("autostart").checked = v.Autostart;
+  $("lang").value = v.Language || "en";
+  $("lang").disabled = v.LanguageSet;
   text("version", v.Version);
   renderGive(v);
 }
@@ -266,6 +268,7 @@ $("settings-err-open").onclick = () => act(() => call("OpenSettings"));
 $("update-open").onclick = () => call("OpenReleases");
 $("requests-reload").onclick = loadRequests;
 $("autostart").onchange = (e) => act(() => call("SetAutostart", e.target.checked));
+$("lang").onchange = (e) => act(() => call("SetLanguage", e.target.value === "ru")).then(() => location.reload());
 $("quit").onclick = () => call("Quit");
 
 // Окно открыли: свежие данные, мои запросы и ссылка из буфера в пустом поле.

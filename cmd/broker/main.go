@@ -7,6 +7,7 @@
 //	broker revoke <имя>              отозвать ключ участника; имя остаётся за ним
 //	broker grant <имя> <n>           начислить (или списать, n < 0) баллы
 //	broker transfers                 последние передачи баллов между участниками
+//	broker close <ссылка на MR>      закрыть открытый запрос по MR, чей бы он ни был
 //	broker repos [add|remove <url>]  разрешённые репо
 //	broker snapshot                  записать снимок базы сейчас
 //
@@ -130,6 +131,16 @@ func run(args []string) error {
 			fmt.Printf("%s  %s → %s  %d\n", time.Unix(t.At, 0).Format("02.01 15:04"), t.From, t.To, t.Amount)
 		}
 		return nil
+	case "close":
+		if len(args) != 1 {
+			return errors.New("broker close <ссылка на MR>")
+		}
+		c, err := s.AdminCloseRequest(args[0])
+		if err != nil {
+			return err
+		}
+		printClosed(c)
+		return nil
 	case "repos":
 		return repos(s, args)
 	case "snapshot":
@@ -143,7 +154,7 @@ func run(args []string) error {
 		fmt.Println("снимок базы:", path)
 		return nil
 	}
-	return fmt.Errorf("неизвестная команда %q: serve, invite, invites, members, revoke, grant, transfers, repos, snapshot", cmd)
+	return fmt.Errorf("неизвестная команда %q: serve, invite, invites, members, revoke, grant, transfers, close, repos, snapshot", cmd)
 }
 
 func printInvite(inv broker.Invite) {
@@ -155,6 +166,15 @@ func printInvite(inv broker.Invite) {
 	if u := os.Getenv("BROKER_PUBLIC_URL"); u != "" {
 		fmt.Println("Адрес брокера:", u)
 	}
+}
+
+func printClosed(c broker.AdminClosed) {
+	fmt.Printf("Запрос участника %s по %s от %s закрыт: ожидание ревьюера отменено, автору придёт уведомление.\n",
+		c.Requester, c.MR, time.Unix(c.CreatedAt, 0).Format("02.01 15:04"))
+	if c.Running > 0 {
+		fmt.Printf("Начатые ревью (%d) доработают и принесут баллы, но замену себе не ищут.\n", c.Running)
+	}
+	fmt.Printf("Балл за запрос не возвращается. Вернуть: broker grant %q 1\n", c.Requester)
 }
 
 func repos(s *broker.Service, args []string) error {

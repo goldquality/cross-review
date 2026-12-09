@@ -942,11 +942,11 @@ func TestCloseRequest(t *testing.T) {
 	if reqs[0].Status != "open" || reqs[0].Jobs[len(reqs[0].Jobs)-1].Status != "pending" {
 		t.Fatal("замена ждёт, хотя взять её некому:", reqs[0])
 	}
-	// Автору подсказывают закрыть запрос, другому участнику — нет: запрос не его.
+	// Автору подсказывают закрыть запрос, другому участнику — нет: запрос не его, но видно, чей.
 	if _, err := e.s.CreateRequest(vasya, mr9); !isUserErr(err) || !strings.Contains(err.Error(), "закрой запрос в «Моих запросах»") {
 		t.Fatal(err)
 	}
-	if _, err := e.s.CreateRequest(petya, mr9); !isUserErr(err) || strings.Contains(err.Error(), "закрой") {
+	if _, err := e.s.CreateRequest(petya, mr9); !isUserErr(err) || strings.Contains(err.Error(), "закрой") || !strings.Contains(err.Error(), "по запросу участника Вася") {
 		t.Fatal(err)
 	}
 	for _, c := range []struct {
@@ -1022,5 +1022,61 @@ func TestCloseRequestKeepsRunningReviews(t *testing.T) {
 	}
 	if j := e.take(team[4]); j != nil {
 		t.Fatal("Жене задание по закрытому запросу не приходит:", j)
+	}
+}
+
+// Запрос держит MR, а автора нет на месте, — как smsman-api!3279: ревью у одного упало, замену
+// отклонили, и взять её некому. Другой участник MR попросить не может, закрыть запрос — только
+// администратор. Закрытие — как у автора, плюс уведомление автору.
+func TestAdminCloseRequest(t *testing.T) {
+	e := newEnv(t)
+	vasya, petya, masha, kolya := e.join("Вася"), e.join("Петя"), e.join("Маша"), e.join("Коля")
+	for _, m := range []Member{vasya, petya, masha, kolya} {
+		e.beat(m, repoKey)
+	}
+	if r, err := e.s.CreateRequest(vasya, mr9); err != nil || len(r.Reviewers) != 2 {
+		t.Fatal(r, err)
+	}
+	jp, jm := e.take(petya), e.take(masha)
+	if err := e.s.Result(petya, jp.ID, 1, "boom"); err != nil {
+		t.Fatal(err)
+	}
+	jk := e.take(kolya)
+	if jk == nil {
+		t.Fatal("замена уходит Коле")
+	}
+	if err := e.s.Decline(kolya, jk.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.CreateRequest(petya, mr9); !isUserErr(err) || !strings.Contains(err.Error(), "по запросу участника Вася") {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"", "https://gitlab.example.com/acme/shop", mr10} {
+		if _, err := e.s.AdminCloseRequest(bad); !isUserErr(err) {
+			t.Fatalf("%q: %v", bad, err)
+		}
+	}
+	// Ссылку администратор берёт из браузера: с хвостом и в другом регистре.
+	c, err := e.s.AdminCloseRequest(" https://GitLab.example.com/Acme/Shop/-/merge_requests/9/diffs?tab=1 ")
+	if err != nil || c.MR != "shop!9" || c.Requester != "Вася" || c.Running != 1 || c.CreatedAt != e.now.Unix() {
+		t.Fatal(c, err)
+	}
+	reqs, _ := e.s.MyRequests(vasya)
+	if reqs[0].Status != "done" || reqs[0].Jobs[len(reqs[0].Jobs)-1].Status != "expired" {
+		t.Fatal("запрос закрыт, ожидание отменено:", reqs[0])
+	}
+	if _, err := e.s.AdminCloseRequest(mr9); !isUserErr(err) || !strings.Contains(err.Error(), "открытого запроса") {
+		t.Fatal("второй раз закрывать нечего:", err)
+	}
+	if text := events(e.beat(vasya, repoKey)); !strings.Contains(text, "shop!9: администратор закрыл запрос") {
+		t.Fatal(text)
+	}
+	if _, err := e.s.CreateRequest(petya, mr9); err != nil {
+		t.Fatal("после закрытия MR может попросить любой:", err)
+	}
+	// Начатое ревью закрытого запроса дорабатывает и засчитывается.
+	before := e.balance(masha)
+	if err := e.s.Result(masha, jm.ID, 0, ""); err != nil || e.balance(masha) != before+1 {
+		t.Fatal(err, e.balance(masha))
 	}
 }

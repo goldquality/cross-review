@@ -551,12 +551,17 @@ func (s *Service) CreateRequest(m Member, mrURL string) (Requested, error) {
 	if mine >= MaxOpenRequests {
 		return Requested{}, userErr("у тебя уже %d запросов в работе: дождись, пока какой-то закончится", mine)
 	}
-	var openBy int64
-	switch err := tx.QueryRow(`SELECT requester_id FROM requests WHERE mr_url = ? AND status = 'open' LIMIT 1`, mr.String()).Scan(&openBy); {
+	var (
+		openBy   int64
+		openName string
+	)
+	switch err := tx.QueryRow(`SELECT r.requester_id, m.name FROM requests r JOIN members m ON m.id = r.requester_id
+		WHERE r.mr_url = ? AND r.status = 'open' LIMIT 1`, mr.String()).Scan(&openBy, &openName); {
 	case err == nil && openBy == m.ID:
 		return Requested{}, userErr("по %s уже идёт ревью: дождись его конца или закрой запрос в «Моих запросах»", mr.Short())
 	case err == nil:
-		return Requested{}, userErr("по %s уже идёт ревью, дождись его конца", mr.Short())
+		// Запрос чужой: закрыть его может только автор или администратор, поэтому называем автора.
+		return Requested{}, userErr("по %s уже идёт ревью по запросу участника %s: дождись конца или попроси закрыть запрос", mr.Short(), openName)
 	case !errors.Is(err, sql.ErrNoRows):
 		return Requested{}, err
 	}
@@ -1152,14 +1157,64 @@ func (s *Service) CloseRequest(m Member, id int64) (Closed, error) {
 	if status != "open" {
 		return Closed{}, userErr("запрос уже закрыт")
 	}
+	if out.Running, err = s.closeOpen(tx, id); err != nil {
+		return Closed{}, err
+	}
+	return out, tx.Commit()
+}
+
+// closeOpen закрывает открытый запрос: ожидание ревьюера отменяется, начатые ревью дорабатывают.
+// Возвращает, сколько их.
+func (s *Service) closeOpen(tx *sql.Tx, id int64) (running int, err error) {
 	if _, err := tx.Exec(`UPDATE jobs SET status = 'expired', finished_at = ? WHERE request_id = ? AND status = 'pending'`, s.now(), id); err != nil {
-		return Closed{}, err
+		return 0, err
 	}
-	if err := tx.QueryRow(`SELECT count(*) FROM jobs WHERE request_id = ? AND status IN ('assigned', 'running')`, id).Scan(&out.Running); err != nil {
-		return Closed{}, err
+	if err := tx.QueryRow(`SELECT count(*) FROM jobs WHERE request_id = ? AND status IN ('assigned', 'running')`, id).Scan(&running); err != nil {
+		return 0, err
 	}
-	if _, err := tx.Exec(`UPDATE requests SET status = 'done' WHERE id = ?`, id); err != nil {
-		return Closed{}, err
+	_, err = tx.Exec(`UPDATE requests SET status = 'done' WHERE id = ?`, id)
+	return running, err
+}
+
+// AdminClosed — итог закрытия запроса администратором: чей запрос и сколько начатых ревью доработают.
+type AdminClosed struct {
+	MR        string // короткое имя MR: project!iid
+	Requester string
+	CreatedAt int64
+	Running   int
+}
+
+// AdminCloseRequest — администратор закрывает открытый запрос по MR, чей бы он ни был: например,
+// автора нет на месте, а запрос держит MR, и попросить его ревью не может никто. Всё как при
+// закрытии автором: ожидание ревьюера отменяется, начатые ревью дорабатывают, балл не возвращается.
+// Автор узнаёт о закрытии уведомлением.
+func (s *Service) AdminCloseRequest(link string) (AdminClosed, error) {
+	mr, err := mrurl.NormalizeMR(link)
+	if err != nil {
+		return AdminClosed{}, userErr("ссылка на MR: %v", err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return AdminClosed{}, err
+	}
+	defer tx.Rollback()
+	out := AdminClosed{MR: mr.Short()}
+	var id, requester int64
+	err = tx.QueryRow(`SELECT r.id, r.requester_id, m.name, r.created_at FROM requests r JOIN members m ON m.id = r.requester_id
+		WHERE r.mr_url = ? AND r.status = 'open' LIMIT 1`, mr.String()).Scan(&id, &requester, &out.Requester, &out.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return AdminClosed{}, userErr("открытого запроса по %s нет", mr.Short())
+	}
+	if err != nil {
+		return AdminClosed{}, err
+	}
+	if out.Running, err = s.closeOpen(tx, id); err != nil {
+		return AdminClosed{}, err
+	}
+	if err := addEvent(tx, requester, s.now(), fmt.Sprintf("%s: администратор закрыл запрос, можно попросить ревью заново", mr.Short())); err != nil {
+		return AdminClosed{}, err
 	}
 	return out, tx.Commit()
 }
